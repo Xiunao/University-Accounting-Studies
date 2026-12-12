@@ -10,7 +10,7 @@
 
 ## 特性
 
-- **单文件交付**：`zhongcai-notes.html`，约 230 KB，CSS 与 JS 全部内联
+- **单文件交付**：`index.html`，约 230 KB，CSS 与 JS 全部内联
 - **离线可用**：不引用 CDN、字体服务或第三方脚本
 - **一面一个知识点**：55 面正文，长知识点保留在同一面内滚动
 - **例题折叠**：11 个例题挂在所属知识点下，按需展开，不进入翻页序列
@@ -25,12 +25,14 @@
 
 ## 快速开始
 
+在线访问：<https://xiunao.github.io/University-Accounting-Studies/>
+
 ```bash
 git clone https://github.com/<user>/<repo>.git
 cd <repo>
 ```
 
-用浏览器打开 `zhongcai-notes.html`。无需安装，无需启动本地服务。
+用浏览器打开 `index.html`。无需安装，无需启动本地服务。
 
 ---
 
@@ -74,7 +76,7 @@ cd <repo>
 
 ```
 .
-├── zhongcai-notes.html   # 阅读器，单文件
+├── index.html   # 阅读器，单文件
 └── README.md
 ```
 
