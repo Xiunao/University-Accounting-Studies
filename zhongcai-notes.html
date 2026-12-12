@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#efe9d8">
+<title>中财笔记 · 阅读器</title>
+<style>
+/* ---------- 基础 ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;width:100%;position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}
+body{
+  font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+  background:#e7e0cd;color:#33302b;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+  overscroll-behavior:none;
+  touch-action:pan-y;
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+}
+:root{
+  --paper:#f8f3e4;
+  --paper-deep:#f3ecd9;
+  --ink:#33302b;
+  --ink-2:#5b5348;
+  --ink-3:#8c8273;
+  --line:rgba(150,128,86,.22);
+  --accent:#8b6a34;
+  --accent-soft:rgba(139,106,52,.12);
+  --fs:17px;
+  --lh:1.95;
+}
+
+/* ---------- 纸纹 ---------- */
+.paper-tex{
+  background-color:var(--paper);
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(122,100,58,.055) 0 .7px, transparent 1.1px),
+    radial-gradient(circle at 63% 77%, rgba(122,100,58,.045) 0 .6px, transparent 1px),
+    radial-gradient(circle at 85% 32%, rgba(122,100,58,.04) 0 .55px, transparent .95px),
+    radial-gradient(circle at 35% 62%, rgba(160,140,100,.035) 0 .5px, transparent .9px);
+  background-size:7px 9px,11px 13px,17px 19px,23px 27px;
+  background-position:0 0,3px 5px,7px 2px,11px 13px;
+}
+.paper-tex::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.35),transparent 60%),
+             radial-gradient(100% 60% at 50% 100%,rgba(176,152,104,.10),transparent 70%);
+  mix-blend-mode:multiply;opacity:.55;
+}
+
+/* ---------- 布局 ---------- */
+#app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;height:100vh;height:100dvh;overflow:hidden}
+#stage{flex:1;position:relative;min-width:0;display:flex;justify-content:center;overflow:hidden}
+.sheet{
+  position:relative;
+  width:100%;
+  height:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  will-change:scroll-position;
+}
+.sheet.fit{overflow:hidden!important}
+.sheet::-webkit-scrollbar{width:6px}
+.sheet::-webkit-scrollbar-thumb{background:rgba(150,128,86,.25);border-radius:3px}
+.sheet-inner{
+  position:relative;z-index:1;
+  min-height:100%;
+  display:flex;flex-direction:column;
+  padding:calc(64px + env(safe-area-inset-top)) 22px calc(88px + env(safe-area-inset-bottom));
+  max-width:720px;margin:0 auto;
+}
+.sheet-inner>.content{margin:auto 0;width:100%}
+@media (min-width:900px){
+  .sheet{max-width:820px;margin:0 auto;box-shadow:0 18px 50px -24px rgba(90,72,35,.35);border-radius:3px}
+  .sheet-inner{padding:70px 56px 90px}
+  :root{--fs:17.5px}
+}
+
+/* ---------- 页头 ---------- */
+.phead{margin-bottom:1.1em}
+.pcrumb{
+  font-size:12.5px;color:var(--ink-3);letter-spacing:.06em;
+  display:flex;flex-wrap:wrap;gap:.4em;align-items:center;
+}
+.pcrumb i{font-style:normal;opacity:.45}
+.ptitle{
+  font-size:1.32em;font-weight:700;line-height:1.5;
+  margin:.45em 0 0;letter-spacing:.01em;color:#2b2823;
+}
+.ptitle::after{
+  content:"";display:block;width:2.4em;height:2px;margin-top:.65em;
+  background:linear-gradient(90deg,var(--accent),rgba(139,106,52,0));
+}
+.divider-page{text-align:center;padding:2em 0}
+.divider-page .big{
+  font-size:2.1em;letter-spacing:.34em;color:#4a4235;font-weight:700;
+}
+.divider-page .sub{margin-top:1.2em;color:var(--ink-3);font-size:13px;letter-spacing:.2em}
+
+/* ---------- 正文 ---------- */
+.pbody{font-size:var(--fs);line-height:var(--lh);color:var(--ink)}
+.p{margin:0 0 .68em;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.p:last-child{margin-bottom:0}
+.p.sub{font-weight:700;color:#3b352c;margin-top:1.15em;margin-bottom:.6em}
+.p.h3{font-weight:700;font-size:1.04em;color:#3b352c;margin:1.3em 0 .7em}
+.p.note{color:#6a6153;font-size:.94em;background:rgba(139,106,52,.07);padding:.5em .7em;border-radius:4px}
+.p.exlabel{font-weight:700;color:#7a5c2c;margin-top:1.2em}
+
+/* 分录块 */
+.entries{
+  margin:.85em 0 1.05em;
+  padding:.72em .85em .72em 1em;
+  background:linear-gradient(180deg,rgba(238,228,200,.62),rgba(238,228,200,.34));
+  border-left:2.5px solid rgba(150,120,64,.42);
+  border-radius:3px;
+}
+.entries .p{margin:0 0 .3em;font-size:.985em}
+.entries .p:last-child{margin-bottom:0}
+.entries .entry{color:#2f2b24}
+.entries .p[style*="text-indent"]{}
+
+/* 表格 */
+.tblwrap{margin:1em 0;overflow-x:auto}
+.doc-tbl{
+  border-collapse:collapse;width:100%;font-size:.9em;
+  background:rgba(255,252,242,.6);
+}
+.doc-tbl td{
+  border:1px solid rgba(150,128,86,.35);padding:.55em .7em;
+  vertical-align:top;line-height:1.7;
+}
+.doc-tbl tr:first-child td{background:rgba(139,106,52,.08);font-weight:700}
+
+/* 双链 */
+.wl{
+  color:#6b5b9e;text-decoration:none;border-bottom:1px dashed rgba(107,91,158,.55);
+  cursor:pointer;padding:0 .02em;
+}
+.wl:active{background:rgba(107,91,158,.14)}
+
+/* 关联 / 例题 */
+.psect{margin-top:1.6em;padding-top:1em;border-top:1px dashed var(--line)}
+.psect h4{
+  margin:0 0 .6em;font-size:.78em;font-weight:700;color:var(--ink-3);
+  letter-spacing:.18em;
+}
+.rel{display:flex;flex-wrap:wrap;gap:.45em .55em}
+.rel a,.rel .tp,.demo-btn{
+  font-size:.82em;line-height:1;padding:.55em .7em;border-radius:99px;
+  background:rgba(139,106,52,.09);color:#6d5427;text-decoration:none;
+  border:1px solid rgba(139,106,52,.18);cursor:pointer;
+  font-family:inherit;
+}
+.rel .tp{background:transparent;border-style:dashed;color:#6d5427;opacity:.85;cursor:default}
+.demo-btn{display:flex;align-items:center;gap:.4em;background:rgba(120,95,150,.09);
+  border-color:rgba(120,95,150,.2);color:#5e4a86}
+.demo-btn b{font-weight:400;opacity:.6;font-size:.9em}
+.rel a:active,.demo-btn:active{background:rgba(139,106,52,.2)}
+
+/* ---------- 顶栏 / 底栏 ---------- */
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:30;
+  display:flex;align-items:center;gap:6px;
+  padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+  background:linear-gradient(180deg,rgba(248,243,228,.99) 58%,rgba(248,243,228,.92) 76%,rgba(248,243,228,0));
+  transition:opacity .28s,transform .28s;
+}
+#topbar .tt{
+  flex:1;min-width:0;text-align:center;font-size:12.5px;color:var(--ink-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em;
+}
+.ico-btn{
+  width:40px;height:40px;flex:0 0 40px;border:none;background:transparent;
+  color:var(--ink-2);display:grid;place-items:center;border-radius:50%;
+  cursor:pointer;padding:0;
+}
+.ico-btn:active{background:rgba(139,106,52,.1)}
+#backChip{
+  display:none;align-items:center;gap:.3em;
+  max-width:min(64%,280px);height:34px;padding:0 .75em 0 .5em;
+  border-radius:99px;background:rgba(139,106,52,.1);
+  border:1px solid rgba(139,106,52,.22);color:#6d5427;
+  font-family:inherit;font-size:12.5px;cursor:pointer;
+}
+#backChip svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;flex:0 0 auto}
+#backChip .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#backChip:active{background:rgba(139,106,52,.2)}
+.tt.hidden{display:none}
+.ov-back{
+  display:inline-flex;align-items:center;gap:.22em;flex:0 0 auto;
+  height:36px;padding:0 .6em 0 .3em;border:none;border-radius:99px;
+  background:transparent;color:var(--ink-2);font-family:inherit;font-size:12.5px;
+  max-width:46%;cursor:pointer;
+}
+.ov-back svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;flex:0 0 auto}
+.ov-back span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-back:active{background:rgba(139,106,52,.12)}
+.ico-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+#bottombar{
+  position:fixed;bottom:0;left:0;right:0;z-index:30;
+  padding:6px 14px calc(8px + env(safe-area-inset-bottom));
+  display:flex;align-items:center;gap:10px;
+  background:linear-gradient(0deg,rgba(248,243,228,.99) 48%,rgba(248,243,228,.92) 70%,rgba(248,243,228,0));
+  transition:opacity .28s,transform .28s;
+}
+.flip{
+  flex:0 0 auto;min-width:44px;min-height:44px;border-radius:50%;
+  border:1px solid rgba(150,128,86,.28);background:rgba(255,252,242,.7);
+  color:var(--ink-2);display:grid;place-items:center;cursor:pointer;
+  font-size:15px;padding:0 12px;
+}
+.flip:active{background:rgba(139,106,52,.14)}
+.flip[disabled]{opacity:.3}
+#pageno{
+  flex:1;text-align:center;font-size:12px;color:var(--ink-3);letter-spacing:.1em;
+  font-variant-numeric:tabular-nums;
+}
+#progress{
+  position:fixed;top:0;left:0;right:0;height:2px;z-index:40;
+  background:rgba(150,128,86,.12);
+}
+#progress .bar{height:100%;width:0;background:linear-gradient(90deg,#b99a5e,#8b6a34);transition:width .3s}
+
+
+/* ---------- 抽屉 ---------- */
+.drawer{
+  position:fixed;top:0;bottom:0;z-index:60;width:min(86vw,340px);
+  background:#fbf7ea;box-shadow:0 0 40px rgba(70,55,20,.22);
+  display:flex;flex-direction:column;
+  transition:transform .3s cubic-bezier(.4,0,.2,1);
+  will-change:transform;
+}
+#toc{left:0;transform:translateX(-102%)}
+#toc.open{transform:translateX(0)}
+#searchpanel{
+  left:0;right:0;top:0;bottom:auto;width:auto;
+  max-height:86dvh;border-radius:0 0 18px 18px;
+  transform:translateY(-104%);
+}
+#searchpanel.open{transform:translateY(0)}
+@media (min-width:900px){
+  #searchpanel{max-width:760px;margin:0 auto}
+}
+#mask{
+  position:fixed;inset:0;z-index:55;background:rgba(48,40,25,.35);
+  opacity:0;pointer-events:none;transition:opacity .3s;backdrop-filter:blur(1px)
+}
+#mask.on{opacity:1;pointer-events:auto}
+
+.drawer-head{
+  display:flex;align-items:center;gap:8px;
+  padding:calc(14px + env(safe-area-inset-top)) 14px 10px;
+  border-bottom:1px solid var(--line);
+}
+.drawer-head h3{margin:0;flex:1;font-size:14px;letter-spacing:.1em;color:var(--ink-2);font-weight:700}
+.drawer-body{flex:1;overflow-y:auto;padding:10px 0 calc(20px + env(safe-area-inset-bottom))}
+
+/* 目录 */
+.toc-ch{
+  padding:14px 18px 6px;font-size:13px;font-weight:700;color:#4a4235;
+  letter-spacing:.06em;display:flex;align-items:center;gap:.5em;
+}
+.toc-ch span.n{font-weight:400;color:var(--ink-3);font-size:11px}
+.toc-item{
+  display:flex;align-items:baseline;gap:.6em;
+  padding:9px 18px;font-size:13.5px;color:var(--ink-2);
+  cursor:pointer;line-height:1.45;border-left:2px solid transparent;
+}
+.toc-item:active{background:rgba(139,106,52,.08)}
+.toc-item.cur{background:rgba(139,106,52,.1);border-left-color:var(--accent);color:#3b352c;font-weight:700}
+.toc-item .n{
+  font-size:10.5px;color:var(--ink-3);min-width:1.9em;text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.toc-item .s{font-size:11px;color:var(--ink-3);display:block;margin-top:.15em}
+.toc-ex{
+  padding-left:34px;font-size:12.5px;color:#5e4a86;
+}
+.toc-ex .n{color:rgba(94,74,134,.55)}
+.toc-div{padding-left:18px;font-weight:700;color:#4a4235;letter-spacing:.1em}
+.toc-tools{padding:12px 16px 4px;display:flex;gap:8px;flex-wrap:wrap}
+.tool-btn{
+  font-family:inherit;font-size:12px;padding:.6em .9em;border-radius:99px;
+  border:1px solid rgba(139,106,52,.25);background:rgba(255,252,242,.8);
+  color:#6d5427;cursor:pointer;
+}
+.tool-btn:active{background:rgba(139,106,52,.14)}
+
+/* 搜索 */
+#q{
+  flex:1;min-width:0;font-family:inherit;font-size:14px;
+  border:none;background:rgba(139,106,52,.08);border-radius:8px;
+  padding:.62em .8em;color:var(--ink);outline:none;
+}
+#q::placeholder{color:#a99c85}
+.sres{padding:6px 6px}
+.sres .hit{
+  padding:11px 12px;border-radius:8px;cursor:pointer;margin-bottom:2px;
+}
+.sres .hit:active{background:rgba(139,106,52,.1)}
+.sres .hit .ht{font-size:13px;font-weight:700;color:#3b352c;margin-bottom:.25em}
+.sres .hit .hc{font-size:11px;color:var(--ink-3);margin-bottom:.35em}
+.sres .hit .hs{font-size:12.5px;color:var(--ink-2);line-height:1.6;word-break:break-all}
+.sres mark{background:rgba(230,190,90,.45);color:inherit;padding:0 .1em;border-radius:2px}
+.empty{padding:28px 18px;text-align:center;color:var(--ink-3);font-size:13px;line-height:1.9}
+
+/* ---------- 例题 / 地图 覆盖层 ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:80;background:var(--paper);
+  display:flex;flex-direction:column;
+  transform:translateY(100%);transition:transform .32s cubic-bezier(.4,0,.2,1);
+}
+.overlay.open{transform:translateY(0)}
+.ov-head{
+  display:flex;align-items:center;gap:8px;
+  padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
+  border-bottom:1px solid var(--line);background:rgba(248,243,228,.96);z-index:2;
+}
+.ov-head .ot{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ov-body .sheet-inner{padding-top:22px;padding-bottom:60px;justify-content:flex-start;min-height:0}
+.ov-body .ptitle{font-size:1.15em}
+
+/* 地图 */
+#map{background:linear-gradient(160deg,#f7f2e3,#efe7d2)}
+#mapsvg{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#mapsvg text{font-family:inherit;user-select:none}
+.map-tools{
+  position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:8px;z-index:3;
+}
+.map-tools button{
+  width:42px;height:42px;border-radius:50%;border:1px solid rgba(150,128,86,.3);
+  background:rgba(255,252,242,.9);font-size:17px;color:var(--ink-2);cursor:pointer;
+  font-family:inherit;
+}
+
+/* 提示 */
+#toast{
+  position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));
+  transform:translate(-50%,10px);z-index:90;
+  background:rgba(50,44,32,.88);color:#f7f2e2;font-size:12.5px;
+  padding:.6em 1em;border-radius:99px;opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;white-space:nowrap;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@keyframes flashBg{0%{background:rgba(230,190,90,.55)}100%{background:transparent}}
+.flash{animation:flashBg 1.6s ease-out}
+@keyframes bounceIn{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
+.pbody>*{animation:bounceIn .26s ease-out both}
+
+@media (min-width:1024px){
+  #toc{position:relative;transform:none;box-shadow:none;border-right:1px solid var(--line);
+    background:#f4efdf;width:288px;flex:0 0 288px;z-index:1}
+  #toc .drawer-head .ico-btn{display:none}
+  #app.toc-hidden #toc{display:none}
+  #mask{display:none}
+  .sheet{border-radius:0}
+  #progress{left:288px}
+  #app.toc-hidden #progress{left:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="toc" class="drawer">
+    <div class="drawer-head">
+      <h3>目录</h3>
+      <button class="ico-btn" id="tocClose" aria-label="关闭目录">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="tocBody"></div>
+    <div class="toc-tools">
+      <button class="tool-btn" id="btnMap">知识地图</button>
+      <button class="tool-btn" id="btnRelInfo">双链说明</button>
+      <button class="tool-btn" id="fsBtn">字号 · 中</button>
+    </div>
+  </aside>
+
+  <div id="stage">
+    <div id="progress"><div class="bar" id="bar"></div></div>
+    <header id="topbar">
+      <button class="ico-btn" id="btnToc" aria-label="目录">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+      <button class="back-chip" id="backChip" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span class="bl"></span>
+      </button>
+      <div class="tt" id="topTitle">中财笔记</div>
+      <button class="ico-btn" id="btnSearch" aria-label="搜索">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      </button>
+    </header>
+
+    <main class="sheet paper-tex" id="sheet">
+      <div class="sheet-inner" id="pageInner"></div>
+    </main>
+
+    <footer id="bottombar">
+      <button class="flip" id="prev" aria-label="上一面">‹</button>
+      <div id="pageno">1 / 55</div>
+      <button class="flip" id="next" aria-label="下一面">›</button>
+    </footer>
+  </div>
+
+  <div id="mask"></div>
+
+  <aside id="searchpanel" class="drawer">
+    <div class="drawer-head">
+      <button class="ov-back" id="searchClose" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>返回</span>
+      </button>
+      <input id="q" type="search" placeholder="搜索关键词 · 科目 · 例题" autocomplete="off">
+    </div>
+    <div class="drawer-body sres" id="sres">
+      <div class="empty">输入关键词试试，比如「存货跌价准备」「退回」「增值税」</div>
+    </div>
+  </aside>
+
+  <section class="overlay" id="demo">
+    <div class="ov-head">
+      <button class="ov-back" id="demoBack" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="demoBackLabel">返回</span>
+      </button>
+      <div class="ot" id="demoTitle">例题</div>
+    </div>
+    <div class="ov-body"><div class="sheet-inner" id="demoInner"></div></div>
+  </section>
+
+  <section class="overlay" id="map">
+    <div class="ov-head">
+      <button class="ov-back" id="mapBack" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>返回</span>
+      </button>
+      <div class="ot">知识地图 · 点击节点跳转</div>
+    </div>
+    <div style="flex:1;position:relative;overflow:hidden">
+      <svg id="mapsvg"></svg>
+      <div class="map-tools">
+        <button id="zin">＋</button>
+        <button id="zout">－</button>
+        <button id="zfit">⤢</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+</div>
+
+<script id="bookdata" type="application/json">{"pages": [{"a": 1, "b": 4, "ch": "现金", "sec": "", "title": "库存现金短缺：", "kind": "page", "id": 0, "paras": [{"k": "p", "t": "发现库存现金短缺时\n借：待处理财产损溢\n贷：库存现金", "left": 0, "fc": 0}, {"k": "p", "t": "① 属于由责任人赔偿的 / 由保险公司赔偿的\n借：其他应收款\n贷：待处理财产损溢", "left": 0, "fc": 0}, {"k": "p", "t": "② 无法查明原因的，\n借：管理费用\n贷：待处理财产损溢", "left": 0, "fc": 0}], "num": 1, "text": "发现库存现金短缺时\n借：待处理财产损溢\n贷：库存现金\n① 属于由责任人赔偿的 / 由保险公司赔偿的\n借：其他应收款\n贷：待处理财产损溢\n② 无法查明原因的，\n借：管理费用\n贷：待处理财产损溢", "html": "<div class=\"entries\"><p class=\"p entry both\">发现库存现金短缺时<br>借：<a class=\"wl\" data-go=\"17\">待处理财产损溢</a><br>贷：库存现金</p><p class=\"p entry both\">① 属于由责任人赔偿的 / 由保险公司赔偿的<br>借：其他应收款<br>贷：待处理财产损溢</p><p class=\"p entry both\">② 无法查明原因的，<br>借：<a class=\"wl\" data-go=\"15\">管理费用</a><br>贷：待处理财产损溢</p></div>", "chars": 87}, {"a": 5, "b": 8, "ch": "现金", "sec": "", "title": "库存现金溢余：", "kind": "page", "id": 1, "paras": [{"k": "p", "t": "发现库存现金溢余时\n借：库存现金\n贷：待处理财产损溢——待处理流动资产损溢", "left": 0, "fc": 0}, {"k": "p", "t": "① 属于应支付给有关人员或单位的，\n借：待处理财产损溢——待处理流动资产损溢\n贷：其他应付款——应付现金溢余", "left": 0, "fc": 0}, {"k": "p", "t": "② 无法查明原因的，经批准后作为盘盈利得处理，\n借：待处理财产损溢——待处理流动资产损溢\n贷：营业外收入——盘盈利得", "left": 0, "fc": 0}], "num": 2, "text": "发现库存现金溢余时\n借：库存现金\n贷：待处理财产损溢——待处理流动资产损溢\n① 属于应支付给有关人员或单位的，\n借：待处理财产损溢——待处理流动资产损溢\n贷：其他应付款——应付现金溢余\n② 无法查明原因的，经批准后作为盘盈利得处理，\n借：待处理财产损溢——待处理流动资产损溢\n贷：营业外收入——盘盈利得", "html": "<div class=\"entries\"><p class=\"p entry both\">发现库存现金溢余时<br>借：库存现金<br>贷：<a class=\"wl\" data-go=\"17\">待处理财产损溢</a>——待处理流动资产损溢</p><p class=\"p entry both\">① 属于应支付给有关人员或单位的，<br>借：待处理财产损溢——待处理流动资产损溢<br>贷：其他应付款——应付现金溢余</p><p class=\"p entry both\">② 无法查明原因的，经批准后作为盘盈利得处理，<br>借：待处理财产损溢——待处理流动资产损溢<br>贷：营业外收入——盘盈利得</p></div>", "chars": 143}, {"a": 10, "b": 10, "ch": "存货", "sec": "概述", "title": "外购存货成本构成", "kind": "page", "id": 2, "paras": [{"k": "p", "t": "外购存货成本 = 购买价款 + 相关税费（不含增值税）+ 其他费用", "left": 0, "fc": 0}], "num": 3, "text": "外购存货成本 = 购买价款 + 相关税费（不含增值税）+ 其他费用", "html": "<p class=\"p\">外购存货成本 = 购买价款 + 相关税费（不含增值税）+ 其他费用</p>", "chars": 33}, {"a": 12, "b": 17, "ch": "存货", "sec": "一、外购存货", "title": "（1）现购：货款与存货同步结算", "kind": "page", "id": 3, "paras": [{"k": "p", "t": "情形：材料验收入库，同时支付货款", "left": 0, "fc": 0}, {"k": "p", "t": "借：原材料 / 库存商品 等（采购成本）", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（进项税额） ", "left": 0, "fc": 2.0}, {"k": "p", "t": "贷：银行存款 / 应付票据 等", "left": 0, "fc": 0}, {"k": "p", "t": " 成本 = 发票价款 + 运杂费（不含可抵扣增值税）+ 入库前整理费等。", "left": 0, "fc": 0}], "num": 4, "text": "情形：材料验收入库，同时支付货款\n借：原材料 / 库存商品 等（采购成本）\n应交税费——应交增值税（进项税额） \n贷：银行存款 / 应付票据 等\n 成本 = 发票价款 + 运杂费（不含可抵扣增值税）+ 入库前整理费等。", "html": "<p class=\"p\">情形：材料验收入库，同时支付货款</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">原材料</a> / 库存商品 等（采购成本）</p><p class=\"p entry cont\" style=\"text-indent:2.00em\">应交税费——应交增值税（进项税额） </p><p class=\"p entry credit\">贷：银行存款 / 应付票据 等</p></div><p class=\"p\"> 成本 = 发票价款 + 运杂费（不含可抵扣增值税）+ 入库前整理费等。</p>", "chars": 105}, {"a": 18, "b": 25, "ch": "存货", "sec": "一、外购存货", "title": "（2）单到货未到（在途物资）", "kind": "page", "id": 4, "paras": [{"k": "p", "t": "付款时", "left": 0, "fc": 0}, {"k": "p", "t": "借：在途物资", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（进项税额）", "left": 0, "fc": 2.0}, {"k": "p", "t": "贷：银行存款", "left": 0, "fc": 0}, {"k": "p", "t": "验收入库时", "left": 0, "fc": 0}, {"k": "p", "t": "借：原材料", "left": 0, "fc": 0}, {"k": "p", "t": "贷：在途物资", "left": 0, "fc": 2.0}], "num": 5, "text": "付款时\n借：在途物资\n应交税费——应交增值税（进项税额）\n贷：银行存款\n验收入库时\n借：原材料\n贷：在途物资", "html": "<p class=\"p\">付款时</p><div class=\"entries\"><p class=\"p entry debit\">借：在途物资</p><p class=\"p entry cont\" style=\"text-indent:2.00em\">应交税费——应交增值税（进项税额）</p><p class=\"p entry credit\">贷：银行存款</p></div><p class=\"p\">验收入库时</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">原材料</a></p><p class=\"p entry credit\" style=\"text-indent:2.00em\">贷：在途物资</p></div>", "chars": 48}, {"a": 26, "b": 36, "ch": "存货", "sec": "一、外购存货", "title": "（3）货到单未到（暂估入账）", "kind": "page", "id": 5, "paras": [{"k": "p", "t": "月末暂估", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：原材料", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　　贷：应付账款——暂估应付账款", "left": 0, "fc": 1.0}, {"k": "p", "t": "下月初红字冲回（金额相同，方向一致，用红字或负数）", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：原材料", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　　贷：应付账款——暂估应付账款", "left": 0, "fc": 1.0}, {"k": "p", "t": "收到发票后正常入账：", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：原材料", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　　应交税费——应交增值税（进项税额）", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　　贷：银行存款", "left": 0, "fc": 1.0}], "num": 6, "text": "月末暂估\n借：原材料\n　　　贷：应付账款——暂估应付账款\n下月初红字冲回（金额相同，方向一致，用红字或负数）\n借：原材料\n　　　贷：应付账款——暂估应付账款\n收到发票后正常入账：\n借：原材料\n　　　应交税费——应交增值税（进项税额）\n　　　贷：银行存款", "html": "<p class=\"p\" style=\"text-indent:1.00em\">月末暂估</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：<a class=\"wl\" data-go=\"11\">原材料</a></p><p class=\"p entry credit\">　　　贷：应付账款——暂估应付账款</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">下月初红字冲回（金额相同，方向一致，用红字或负数）</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：原材料</p><p class=\"p entry credit\">　　　贷：应付账款——暂估应付账款</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">收到发票后正常入账：</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：原材料</p><p class=\"p entry cont\">　　　应交税费——应交增值税（进项税额）</p><p class=\"p entry credit\">　　　贷：银行存款</p></div>", "chars": 117}, {"a": 37, "b": 47, "ch": "存货", "sec": "一、外购存货", "title": "（4）预付货款方式", "kind": "page", "id": 6, "paras": [{"k": "p", "t": "预付时", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：预付账款", "left": 0, "fc": 1.0}, {"k": "p", "t": "贷：银行存款", "left": 0, "fc": 1.0}, {"k": "p", "t": "收货入库时：", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：原材料", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　　应交税费——应交增值税（进项税额）", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：预付账款", "left": 0, "fc": 1.0}, {"k": "p", "t": "补付或退回差额：", "left": 0, "fc": 1.0}, {"k": "p", "t": "补付：借：预付账款　贷：银行存款  ", "left": 0, "fc": 1.0}, {"k": "p", "t": "退回：借：银行存款　贷：预付账款", "left": 0, "fc": 1.0}], "num": 7, "text": "预付时\n借：预付账款\n贷：银行存款\n收货入库时：\n借：原材料\n　　　应交税费——应交增值税（进项税额）\n　　贷：预付账款\n补付或退回差额：\n补付：借：预付账款　贷：银行存款  \n退回：借：银行存款　贷：预付账款", "html": "<p class=\"p\" style=\"text-indent:1.00em\">预付时</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：预付账款</p><p class=\"p entry credit\" style=\"text-indent:1.00em\">贷：银行存款</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">收货入库时：</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：<a class=\"wl\" data-go=\"11\">原材料</a></p><p class=\"p entry cont\">　　　应交税费——应交增值税（进项税额）</p><p class=\"p entry credit\">　　贷：预付账款</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">补付或退回差额：</p><p class=\"p entry both\" style=\"text-indent:1.00em\">补付：借：预付账款　贷：银行存款  </p><p class=\"p entry both\" style=\"text-indent:1.00em\">退回：借：银行存款　贷：预付账款</p></div>", "chars": 96}, {"a": 49, "b": 51, "ch": "存货", "sec": "二、委托加工存货", "title": "（1）发出材料", "kind": "page", "id": 7, "paras": [{"k": "p", "t": "借：委托加工物资", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：原材料 / 库存商品", "left": 0, "fc": 1.0}], "num": 8, "text": "借：委托加工物资\n　　贷：原材料 / 库存商品", "html": "<div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：委托加工物资</p><p class=\"p entry credit\">　　贷：<a class=\"wl\" data-go=\"11\">原材料</a> / 库存商品</p></div>", "chars": 22}, {"a": 52, "b": 58, "ch": "存货", "sec": "二、委托加工存货", "title": "（2）支付加工费、运杂费及税费", "kind": "page", "id": 8, "paras": [{"k": "p", "t": "借：委托加工物资", "left": 0, "fc": 1.0}, {"k": "p", "t": "贷：银行存款", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：应交税费——应交消费税", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：银行存款 / 应付账款", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：应交税费——应交增值税（进项税额）", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：银行存款 / 应付账款", "left": 0, "fc": 1.0}], "num": 9, "text": "借：委托加工物资\n贷：银行存款\n借：应交税费——应交消费税\n　　贷：银行存款 / 应付账款\n借：应交税费——应交增值税（进项税额）\n　　贷：银行存款 / 应付账款", "html": "<div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：<a class=\"wl\" data-go=\"7\">委托加工物资</a></p><p class=\"p entry credit\" style=\"text-indent:1.00em\">贷：银行存款</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：应交税费——应交消费税</p><p class=\"p entry credit\">　　贷：银行存款 / 应付账款</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：应交税费——应交增值税（进项税额）</p><p class=\"p entry credit\">　　贷：银行存款 / 应付账款</p></div>", "chars": 76}, {"a": 59, "b": 67, "ch": "存货", "sec": "二、委托加工存货", "title": "（3）加工完成，验收入库", "kind": "page", "id": 9, "paras": [{"k": "p", "t": "借：原材料 / 库存商品/周转材料", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：委托加工物资", "left": 0, "fc": 1.0}, {"k": "p", "t": "成本：", "left": 0, "fc": 1.0}, {"k": "p", "t": "发出材料 + 加工费 + 应计消费税=直接用于销售（ 计入成本）", "left": 0, "fc": 1.0}, {"k": "p", "t": "发出材料+加工费=用于连续生产应税消费品（ 不计入成本）", "left": 0, "fc": 1.0}, {"k": "p", "t": "原材料：用于生产的材料（如钢材、化工原料）", "left": 0, "fc": 1.0}, {"k": "p", "t": "库存商品：完工待售的产成品", "left": 0, "fc": 1.0}, {"k": "p", "t": "周转材料：包装物、低值易耗品、可重复使用工具", "left": 0, "fc": 1.0}], "num": 10, "text": "借：原材料 / 库存商品/周转材料\n　　贷：委托加工物资\n成本：\n发出材料 + 加工费 + 应计消费税=直接用于销售（ 计入成本）\n发出材料+加工费=用于连续生产应税消费品（ 不计入成本）\n原材料：用于生产的材料（如钢材、化工原料）\n库存商品：完工待售的产成品\n周转材料：包装物、低值易耗品、可重复使用工具", "html": "<div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：<a class=\"wl\" data-go=\"11\">原材料</a> / 库存商品/周转材料</p><p class=\"p entry credit\">　　贷：<a class=\"wl\" data-go=\"7\">委托加工物资</a></p><p class=\"p entry cont\" style=\"text-indent:1.00em\">成本：</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">发出材料 + 加工费 + 应计消费税=直接用于销售（ 计入成本）</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">发出材料+加工费=用于连续生产应税消费品（ 不计入成本）</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">原材料：用于生产的材料（如钢材、化工原料）</p><p class=\"p entry cont\" style=\"text-indent:1.00em\"><a class=\"wl\" data-go=\"57\">库存商品</a>：完工待售的产成品</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">周转材料：包装物、低值易耗品、可重复使用工具</p></div>", "chars": 146, "demos": [10]}, {"a": 68, "b": 78, "ch": "存货", "sec": "二、委托加工存货", "title": "【例3-10】委托加工应税消费品", "kind": "example", "id": 10, "paras": [{"k": "p", "t": "【例3-10】华联实业股份有限公司发出一批A材料，委托乙公司加工成B材料(属于应税消费品)。发出A材料的实际成本为25000元，支付加工费和往返运杂费15000元，支付由受托加工方代收代交的增值税1690元、消费税4000元。委托加工的B材料收回后用于连续生产应税消费品。", "left": 0, "fc": 0}, {"k": "p", "t": "（1）发出委托加工的A材料。\n借：委托加工物资25000\n贷：原材料————A材料\n(2)支付加工费和往返运杂费。", "left": 0, "fc": 0}, {"k": "p", "t": "借：委托加工物资 15000\n贷：银行存款委加工 15000", "left": 0, "fc": 0}, {"k": "p", "t": "（3）支付税费", "left": 0, "fc": 0}, {"k": "p", "t": "借：应交税费——应交消费税 4000", "left": 0, "fc": 1.0}, {"k": "p", "t": "贷：银行存款 4000", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：应交税费——应交增值税（进项税额） 1690", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　贷：银行存款 / 应付账款 1690 ", "left": 0, "fc": 1.0}, {"k": "p", "t": "（4）加工完成，验收入库", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：原材料————B材料 40000", "left": 0, "fc": 1.0}, {"k": "p", "t": "贷：委托加工物资 40000", "left": 0, "fc": 1.0}], "num": null, "text": "【例3-10】华联实业股份有限公司发出一批A材料，委托乙公司加工成B材料(属于应税消费品)。发出A材料的实际成本为25000元，支付加工费和往返运杂费15000元，支付由受托加工方代收代交的增值税1690元、消费税4000元。委托加工的B材料收回后用于连续生产应税消费品。\n（1）发出委托加工的A材料。\n借：委托加工物资25000\n贷：原材料————A材料\n(2)支付加工费和往返运杂费。\n借：委托加工物资 15000\n贷：银行存款委加工 15000\n（3）支付税费\n借：应交税费——应交消费税 4000\n贷：银行存款 4000\n借：应交税费——应交增值税（进项税额） 1690\n　　贷：银行存款 / 应付账款 1690 \n（4）加工完成，验收入库\n借：原材料————B材料 40000\n贷：委托加工物资 40000", "html": "<p class=\"p\">【例3-10】华联实业股份有限公司发出一批A材料，委托乙公司加工成B材料(属于应税消费品)。发出A材料的实际成本为25000元，支付加工费和往返运杂费15000元，支付由受托加工方代收代交的增值税1690元、消费税4000元。委托加工的B材料收回后用于连续生产应税消费品。</p><div class=\"entries\"><p class=\"p entry both\">（1）发出委托加工的A材料。<br>借：<a class=\"wl\" data-go=\"7\">委托加工物资</a>25000<br>贷：<a class=\"wl\" data-go=\"11\">原材料</a>————A材料<br>(2)支付加工费和往返运杂费。</p><p class=\"p entry debit\">借：委托加工物资 15000<br>贷：银行存款委加工 15000</p></div><p class=\"p sub\">（3）支付税费</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：应交税费——应交消费税 4000</p><p class=\"p entry credit\" style=\"text-indent:1.00em\">贷：银行存款 4000</p><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：应交税费——应交增值税（进项税额） 1690</p><p class=\"p entry credit\">　　贷：银行存款 / 应付账款 1690 </p></div><p class=\"p sub\" style=\"text-indent:1.00em\">（4）加工完成，验收入库</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：原材料————B材料 40000</p><p class=\"p entry credit\" style=\"text-indent:1.00em\">贷：委托加工物资 40000</p></div>", "chars": 344, "attach": 9}, {"a": 80, "b": 87, "ch": "存货", "sec": "三.发出存货", "title": "生产经营领用的原材料", "kind": "page", "id": 11, "paras": [{"k": "p", "t": "例3-21华联实业股份有限公司本月领用原材料的实际成本为250000元。其中，基本生产领用150000元，辅助生产领用70000元，生产车间一般耗用20000元，在建工程领用8000元，管理部门领用2000元。", "left": 0, "fc": 1.0}, {"k": "p", "t": "借：生产成本——基本生产成本150,000  ", "left": 0, "fc": 1.0}, {"k": "p", "t": "——辅助生产成本70,000  ", "left": 0, "fc": 7.0}, {"k": "p", "t": "　　制造费用20,000  ", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　在建工程,8000  ", "left": 0, "fc": 1.0}, {"k": "p", "t": "　　管理费用2,000  ", "left": 0, "fc": 1.0}, {"k": "p", "t": "贷：原材料250,000", "left": 0, "fc": 1.0}], "num": 11, "text": "例3-21华联实业股份有限公司本月领用原材料的实际成本为250000元。其中，基本生产领用150000元，辅助生产领用70000元，生产车间一般耗用20000元，在建工程领用8000元，管理部门领用2000元。\n借：生产成本——基本生产成本150,000  \n——辅助生产成本70,000  \n　　制造费用20,000  \n　　在建工程,8000  \n　　管理费用2,000  \n贷：原材料250,000", "html": "<p class=\"p\" style=\"text-indent:1.00em\">例3-21华联实业股份有限公司本月领用原材料的实际成本为250000元。其中，基本生产领用150000元，辅助生产领用70000元，生产车间一般耗用20000元，在建工程领用8000元，管理部门领用2000元。</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:1.00em\">借：生产成本——基本生产成本150,000  </p><p class=\"p entry cont\" style=\"text-indent:7.00em\">——辅助生产成本70,000  </p><p class=\"p entry cont\">　　制造费用20,000  </p><p class=\"p entry cont\">　　在建工程,8000  </p><p class=\"p entry cont\">　　<a class=\"wl\" data-go=\"15\">管理费用</a>2,000  </p><p class=\"p entry credit\" style=\"text-indent:1.00em\">贷：原材料250,000</p></div>", "chars": 196}, {"a": 89, "b": 91, "ch": "存货", "sec": "四·存货跌价准备", "title": "核心原则与公式", "kind": "page", "id": 12, "paras": [{"k": "p", "t": "核心原则是“成本与可变现净值孰低", "left": 0, "fc": 0}, {"k": "p", "t": "公式：可变现净值 = 预计售价 - 预计销售费用 - 相关税费", "left": 0, "fc": 0}, {"k": "p", "t": "存货跌价准备的余额不能为负数，\n且 存货的账面价值不能超过其原始成本", "left": 0, "fc": 0}], "num": 12, "text": "核心原则是“成本与可变现净值孰低\n公式：可变现净值 = 预计售价 - 预计销售费用 - 相关税费\n存货跌价准备的余额不能为负数，\n且 存货的账面价值不能超过其原始成本", "html": "<p class=\"p\">核心原则是“成本与可变现净值孰低</p><p class=\"p\">公式：可变现净值 = 预计售价 - 预计<a class=\"wl\" data-go=\"60\">销售费用</a> - 相关税费</p><p class=\"p\"><a class=\"wl\" data-go=\"13\">存货跌价准备</a>的余额不能为负数，<br>且 存货的账面价值不能超过其原始成本</p>", "chars": 80}, {"a": 92, "b": 104, "ch": "存货", "sec": "四·存货跌价准备", "title": "三种场景与对应分录", "kind": "page", "id": 13, "paras": [{"k": "p", "t": "场景\t触发条件\t会计分录", "left": 0, "fc": 0}, {"k": "p", "t": "成本<可变现净值，则“(成本 - 净值)”按0处理", "left": 0, "fc": 0}, {"k": "p", "t": "当期应调整金额= max(0, 成本 - 净值) - 已有准备=", "left": 0, "fc": 0}, {"k": "p", "t": "已有准备 =上年末计提/转回后的余额-本年度因销售结转的金额", "left": 0, "fc": 0}, {"k": "p", "t": "计提：期末存货成本 > 可变现净值\t 当期应调整金额 > 0", "left": 0, "fc": 0}, {"k": "p", "t": "借：资产减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "贷：存货跌价准备", "left": 0, "fc": 0}, {"k": "p", "t": "转回：以前减值的因素消失，价值恢复 当期应调整金额 < 0", "left": 0, "fc": 0}, {"k": "p", "t": "借：存货跌价准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：资产减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "结转：存货销售或报废\t 当期应调整金额 = 0", "left": 0, "fc": 0}, {"k": "p", "t": "借：存货跌价准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：主营业务成本", "left": 0, "fc": 0}], "num": 13, "text": "场景\t触发条件\t会计分录\n成本<可变现净值，则“(成本 - 净值)”按0处理\n当期应调整金额= max(0, 成本 - 净值) - 已有准备=\n已有准备 =上年末计提/转回后的余额-本年度因销售结转的金额\n计提：期末存货成本 > 可变现净值\t 当期应调整金额 > 0\n借：资产减值损失\n贷：存货跌价准备\n转回：以前减值的因素消失，价值恢复 当期应调整金额 < 0\n借：存货跌价准备\n贷：资产减值损失\n结转：存货销售或报废\t 当期应调整金额 = 0\n借：存货跌价准备\n贷：主营业务成本", "html": "<p class=\"p\">场景    触发条件    会计分录</p><p class=\"p\">成本&lt;可变现净值，则“(成本 - 净值)”按0处理</p><p class=\"p\">当期应调整金额= max(0, 成本 - 净值) - 已有准备=</p><p class=\"p\">已有准备 =上年末计提/转回后的余额-本年度因销售结转的金额</p><p class=\"p\">计提：期末存货成本 &gt; 可变现净值     当期应调整金额 &gt; 0</p><div class=\"entries\"><p class=\"p entry debit\">借：资产减值损失</p><p class=\"p entry credit\">贷：存货跌价准备</p></div><p class=\"p\">转回：以前减值的因素消失，价值恢复 当期应调整金额 &lt; 0</p><div class=\"entries\"><p class=\"p entry debit\">借：存货跌价准备</p><p class=\"p entry credit\">贷：资产减值损失</p></div><p class=\"p\">结转：存货销售或报废     当期应调整金额 = 0</p><div class=\"entries\"><p class=\"p entry debit\">借：存货跌价准备</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"57\">主营业务成本</a></p></div>", "chars": 253, "demos": [14]}, {"a": 105, "b": 131, "ch": "存货", "sec": "四·存货跌价准备", "title": "【例3-47】成本与可变现净值孰低", "kind": "example", "id": 14, "paras": [{"k": "p", "t": "【例3-47】华联实业股份有限公司对期末结存存货按成本与可变现净值孰低计量。2×21年至2×24年，有关A商品期末计量的资料及相应的会计处理如下：", "left": 0, "fc": 0}, {"k": "p", "t": "2×21年度", "left": 0, "fc": 0}, {"k": "p", "t": "A商品账面成本为80,000元，可变现净值为70,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "已有准备=0", "left": 0, "fc": 0}, {"k": "p", "t": "应计提存货跌价准备：$80,000 - 70,000 = 10,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "借：资产减值损失 10,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：存货跌价准备——A商品 10,000", "left": 0, "fc": 0}, {"k": "p", "t": "2×22年度：", "left": 0, "fc": 0}, {"k": "p", "t": "A商品账面成本为96,000元，可变现净值为85,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "已有准备=10000-8000=2000", "left": 0, "fc": 0}, {"k": "p", "t": "应计提存货跌价准备：(96,000 - 85,000) - 2000 = 9000", "left": 0, "fc": 0}, {"k": "p", "t": "借：资产减值损失 9000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：存货跌价准备——A商品 9000", "left": 0, "fc": 0}, {"k": "p", "t": "2×23年度：", "left": 0, "fc": 1.0}, {"k": "p", "t": "A商品账面成本为62,000元，可变现净值为58,000元", "left": 0, "fc": 0}, {"k": "p", "t": "已有准备=11000-6000=5000", "left": 0, "fc": 0}, {"k": "p", "t": "应转回存货跌价准备：(62,000 - 58,000) - 5,000 =-1,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "转回", "left": 0, "fc": 0}, {"k": "p", "t": "借：存货跌价准备——A商品 1,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：资产减值损失 1,000", "left": 0, "fc": 0}, {"k": "p", "t": "2×24年度：", "left": 0, "fc": 0}, {"k": "p", "t": "A商品账面成本为75,000元，可变现净值为77,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "已有准备=4000-3000=1000", "left": 0, "fc": 0}, {"k": "p", "t": " 成本 < 净值  当期应调整金额=0", "left": 0, "fc": 0}, {"k": "p", "t": "应转回存货跌价准备：0- 1,000 =-1,000元", "left": 0, "fc": 0}, {"k": "p", "t": "借：存货跌价准备——A商品 1,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：资产减值损失 1,000", "left": 0, "fc": 0}], "num": null, "text": "【例3-47】华联实业股份有限公司对期末结存存货按成本与可变现净值孰低计量。2×21年至2×24年，有关A商品期末计量的资料及相应的会计处理如下：\n2×21年度\nA商品账面成本为80,000元，可变现净值为70,000元。\n已有准备=0\n应计提存货跌价准备：$80,000 - 70,000 = 10,000元。\n借：资产减值损失 10,000\n贷：存货跌价准备——A商品 10,000\n2×22年度：\nA商品账面成本为96,000元，可变现净值为85,000元。\n已有准备=10000-8000=2000\n应计提存货跌价准备：(96,000 - 85,000) - 2000 = 9000\n借：资产减值损失 9000\n贷：存货跌价准备——A商品 9000\n2×23年度：\nA商品账面成本为62,000元，可变现净值为58,000元\n已有准备=11000-6000=5000\n应转回存货跌价准备：(62,000 - 58,000) - 5,000 =-1,000元。\n转回\n借：存货跌价准备——A商品 1,000\n贷：资产减值损失 1,000\n2×24年度：\nA商品账面成本为75,000元，可变现净值为77,000元。\n已有准备=4000-3000=1000\n 成本 < 净值  当期应调整金额=0\n应转回存货跌价准备：0- 1,000 =-1,000元\n借：存货跌价准备——A商品 1,000\n贷：资产减值损失 1,000", "html": "<p class=\"p\">【例3-47】华联实业股份有限公司对期末结存存货按成本与可变现净值孰低计量。2×21年至2×24年，有关A商品期末计量的资料及相应的会计处理如下：</p><p class=\"p\">2×21年度</p><p class=\"p\">A商品账面成本为80,000元，可变现净值为70,000元。</p><p class=\"p\">已有准备=0</p><p class=\"p\">应计提<a class=\"wl\" data-go=\"13\">存货跌价准备</a>：$80,000 - 70,000 = 10,000元。</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"13\">资产减值损失</a> 10,000</p><p class=\"p entry credit\">贷：存货跌价准备——A商品 10,000</p></div><p class=\"p\">2×22年度：</p><p class=\"p\">A商品账面成本为96,000元，可变现净值为85,000元。</p><p class=\"p\">已有准备=10000-8000=2000</p><p class=\"p\">应计提存货跌价准备：(96,000 - 85,000) - 2000 = 9000</p><div class=\"entries\"><p class=\"p entry debit\">借：资产减值损失 9000</p><p class=\"p entry credit\">贷：存货跌价准备——A商品 9000</p><p class=\"p entry cont\" style=\"text-indent:1.00em\">2×23年度：</p></div><p class=\"p\">A商品账面成本为62,000元，可变现净值为58,000元</p><p class=\"p\">已有准备=11000-6000=5000</p><p class=\"p\">应转回存货跌价准备：(62,000 - 58,000) - 5,000 =-1,000元。</p><p class=\"p\">转回</p><div class=\"entries\"><p class=\"p entry debit\">借：存货跌价准备——A商品 1,000</p><p class=\"p entry credit\">贷：资产减值损失 1,000</p></div><p class=\"p\">2×24年度：</p><p class=\"p\">A商品账面成本为75,000元，可变现净值为77,000元。</p><p class=\"p\">已有准备=4000-3000=1000</p><p class=\"p\"> 成本 &lt; 净值  当期应调整金额=0</p><p class=\"p\">应转回存货跌价准备：0- 1,000 =-1,000元</p><div class=\"entries\"><p class=\"p entry debit\">借：存货跌价准备——A商品 1,000</p><p class=\"p entry credit\">贷：资产减值损失 1,000</p></div>", "chars": 590, "attach": 13}, {"a": 133, "b": 144, "ch": "存货", "sec": "五存货盘盈与盘亏", "title": "一、存货盘盈", "kind": "page", "id": 15, "paras": [{"k": "p", "t": "存货盘盈", "left": 0, "fc": 0}, {"k": "p", "t": "定义：存货实存数量超过账面结存数量的差额。", "left": 0, "fc": 0}, {"k": "p", "t": "会计处理原则：", "left": 0, "fc": 0}, {"k": "p", "t": "按其重置成本作为入账价值，计入“待处理财产损溢——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方。", "left": 0, "fc": 0}, {"k": "p", "t": "查明原因并报经批准后，冲减“管理费用”（因管理不善等一般原因导致的盘盈，最终冲减当期管理费用）。", "left": 0, "fc": 0}, {"k": "p", "t": "案例分录（以【例3-53】A材料盘盈，重置成本5 000元为例）：", "left": 0, "fc": 0}, {"k": "p", "t": "（1）发现盘盈，原因待查：", "left": 0, "fc": 0}, {"k": "p", "t": "借：原材料——A材料 5 000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：待处理财产损溢——待处理流动资产损溢 5 000", "left": 0, "fc": 0}, {"k": "p", "t": "（2）查明原因，报经批准处理：", "left": 0, "fc": 0}, {"k": "p", "t": "借：待处理财产损溢——待处理流动资产损溢 5 000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：管理费用 5 000", "left": 0, "fc": 0}], "num": 14, "text": "存货盘盈\n定义：存货实存数量超过账面结存数量的差额。\n会计处理原则：\n按其重置成本作为入账价值，计入“待处理财产损溢——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方。\n查明原因并报经批准后，冲减“管理费用”（因管理不善等一般原因导致的盘盈，最终冲减当期管理费用）。\n案例分录（以【例3-53】A材料盘盈，重置成本5 000元为例）：\n（1）发现盘盈，原因待查：\n借：原材料——A材料 5 000\n贷：待处理财产损溢——待处理流动资产损溢 5 000\n（2）查明原因，报经批准处理：\n借：待处理财产损溢——待处理流动资产损溢 5 000\n贷：管理费用 5 000", "html": "<p class=\"p\">存货盘盈</p><p class=\"p\">定义：存货实存数量超过账面结存数量的差额。</p><p class=\"p\">会计处理原则：</p><p class=\"p\">按其重置成本作为入账价值，计入“<a class=\"wl\" data-go=\"17\">待处理财产损溢</a>——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方。</p><p class=\"p\">查明原因并报经批准后，冲减“管理费用”（因管理不善等一般原因导致的盘盈，最终冲减当期管理费用）。</p><p class=\"p\">案例分录（以【例3-53】A材料盘盈，重置成本5 000元为例）：</p><p class=\"p sub\">（1）发现盘盈，原因待查：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">原材料</a>——A材料 5 000</p><p class=\"p entry credit\">贷：待处理财产损溢——待处理流动资产损溢 5 000</p></div><p class=\"p sub\">（2）查明原因，报经批准处理：</p><div class=\"entries\"><p class=\"p entry debit\">借：待处理财产损溢——待处理流动资产损溢 5 000</p><p class=\"p entry credit\">贷：管理费用 5 000</p></div>", "chars": 288}, {"a": 146, "b": 152, "ch": "存货", "sec": "五存货盘盈与盘亏", "title": "二、存货盘亏：定义与处理原则", "kind": "page", "id": 16, "paras": [{"k": "p", "t": "定义：存货实存数量少于账面结存数量的差额。", "left": 0, "fc": 0}, {"k": "p", "t": "会计处理原则：", "left": 0, "fc": 0}, {"k": "p", "t": "先将账面价值转入“待处理财产损溢——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方；涉及增值税的（如因管理不善导致盘亏，进项税额需转出），还需处理应交税费。", "left": 0, "fc": 0}, {"k": "p", "t": "查明原因并报经批准后，按以下情况处理：", "left": 0, "fc": 0}, {"k": "p", "t": "定额内自然损耗：计入“管理费用”。", "left": 0, "fc": 0}, {"k": "p", "t": "收发计量差错、管理不善（被盗、丢失、霉烂变质等）：计入“管理费用”（净损失部分，即扣除可收回的保险赔款、过失人赔款及残料价值后的金额）；因管理不善造成被盗、丢失、霉烂变质的存货，其进项税额不得从销项税额中抵扣，应予以转出（计入“应交税费——应交增值税（进项税额转出）”）。", "left": 0, "fc": 0}, {"k": "p", "t": "自然灾害等非常原因：计入“营业外支出”（净损失部分，即扣除可收回的保险赔款及残料价值后的金额）。", "left": 0, "fc": 0}], "num": 15, "text": "定义：存货实存数量少于账面结存数量的差额。\n会计处理原则：\n先将账面价值转入“待处理财产损溢——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方；涉及增值税的（如因管理不善导致盘亏，进项税额需转出），还需处理应交税费。\n查明原因并报经批准后，按以下情况处理：\n定额内自然损耗：计入“管理费用”。\n收发计量差错、管理不善（被盗、丢失、霉烂变质等）：计入“管理费用”（净损失部分，即扣除可收回的保险赔款、过失人赔款及残料价值后的金额）；因管理不善造成被盗、丢失、霉烂变质的存货，其进项税额不得从销项税额中抵扣，应予以转出（计入“应交税费——应交增值税（进项税额转出）”）。\n自然灾害等非常原因：计入“营业外支出”（净损失部分，即扣除可收回的保险赔款及残料价值后的金额）。", "html": "<p class=\"p\">定义：存货实存数量少于账面结存数量的差额。</p><p class=\"p\">会计处理原则：</p><p class=\"p\">先将账面价值转入“<a class=\"wl\" data-go=\"17\">待处理财产损溢</a>——待处理流动资产损溢”借方，对应存货科目（如“原材料”“周转材料”“库存商品”）贷方；涉及增值税的（如因管理不善导致盘亏，进项税额需转出），还需处理应交税费。</p><p class=\"p\">查明原因并报经批准后，按以下情况处理：</p><p class=\"p\">定额内自然损耗：计入“<a class=\"wl\" data-go=\"15\">管理费用</a>”。</p><p class=\"p\">收发计量差错、管理不善（被盗、丢失、霉烂变质等）：计入“管理费用”（净损失部分，即扣除可收回的保险赔款、过失人赔款及残料价值后的金额）；因管理不善造成被盗、丢失、霉烂变质的存货，其进项税额不得从销项税额中抵扣，应予以转出（计入“应交税费——应交增值税（进项税额转出）”）。</p><p class=\"p\">自然灾害等非常原因：计入“<a class=\"wl\" data-go=\"45\">营业外支出</a>”（净损失部分，即扣除可收回的保险赔款及残料价值后的金额）。</p>", "chars": 344}, {"a": 153, "b": 172, "ch": "存货", "sec": "五存货盘盈与盘亏", "title": "二、存货盘亏：案例分录与三种情形", "kind": "page", "id": 17, "paras": [{"k": "p", "t": "案例分录（以【例3-54】B材料盘亏，账面成本20 000元为例）：", "left": 0, "fc": 0}, {"k": "p", "t": "（1）发现盘亏，原因待查：", "left": 0, "fc": 0}, {"k": "p", "t": "借：待处理财产损溢——待处理流动资产损溢 20 000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：原材料——B材料 20 000", "left": 0, "fc": 0}, {"k": "p", "t": "（2）查明原因，报经批准处理：", "left": 0, "fc": 0}, {"k": "p", "t": "① 假定属于收发计量差错造成存货短缺：", "left": 0, "fc": 0}, {"k": "p", "t": "借：管理费用 20 000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：待处理财产损溢——待处理流动资产损溢 20 000", "left": 0, "fc": 0}, {"k": "p", "t": "② 假定属于管理不善造成存货霉烂变质，由过失人赔偿部分损失10 000元（假设无残料收入，且因管理不善需转出进项税额，此处简化未体现增值税转出，若涉及需额外处理）：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款 10 000", "left": 0, "fc": 0}, {"k": "p", "t": "借：管理费用 12600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：待处理财产损溢——待处理流动资产损溢 20000", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（进项税额转出） 2,600", "left": 0, "fc": 2.0}, {"k": "p", "t": "（3）自然灾害情形", "left": 0, "fc": 0}, {"k": "p", "t": "对于自然灾害等不可抗力造成的盘亏：", "left": 0, "fc": 0}, {"k": "p", "t": "进项税额可以继续抵扣，不需要转出！", "left": 0, "fc": 0}, {"k": "p", "t": "所以，损失仅限于存货的账面成本（20,000元）。", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他应收款——保险公司      18,000", "left": 0, "fc": 0}, {"k": "p", "t": "营业外支出                2,000", "left": 0, "fc": 2.0}, {"k": "p", "t": "贷：待处理财产损溢——待处理流动资产损溢    20,000", "left": 0, "fc": 0}], "num": 16, "text": "案例分录（以【例3-54】B材料盘亏，账面成本20 000元为例）：\n（1）发现盘亏，原因待查：\n借：待处理财产损溢——待处理流动资产损溢 20 000\n贷：原材料——B材料 20 000\n（2）查明原因，报经批准处理：\n① 假定属于收发计量差错造成存货短缺：\n借：管理费用 20 000\n贷：待处理财产损溢——待处理流动资产损溢 20 000\n② 假定属于管理不善造成存货霉烂变质，由过失人赔偿部分损失10 000元（假设无残料收入，且因管理不善需转出进项税额，此处简化未体现增值税转出，若涉及需额外处理）：\n借：银行存款 10 000\n借：管理费用 12600\n贷：待处理财产损溢——待处理流动资产损溢 20000\n应交税费——应交增值税（进项税额转出） 2,600\n（3）自然灾害情形\n对于自然灾害等不可抗力造成的盘亏：\n进项税额可以继续抵扣，不需要转出！\n所以，损失仅限于存货的账面成本（20,000元）。\n借：其他应收款——保险公司      18,000\n营业外支出                2,000\n贷：待处理财产损溢——待处理流动资产损溢    20,000", "html": "<p class=\"p\">案例分录（以【例3-54】B材料盘亏，账面成本20 000元为例）：</p><p class=\"p sub\">（1）发现盘亏，原因待查：</p><div class=\"entries\"><p class=\"p entry debit\">借：待处理财产损溢——待处理流动资产损溢 20 000</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"11\">原材料</a>——B材料 20 000</p></div><p class=\"p sub\">（2）查明原因，报经批准处理：</p><p class=\"p sub\">① 假定属于收发计量差错造成存货短缺：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"15\">管理费用</a> 20 000</p><p class=\"p entry credit\">贷：待处理财产损溢——待处理流动资产损溢 20 000</p></div><p class=\"p sub\">② 假定属于管理不善造成存货霉烂变质，由过失人赔偿部分损失10 000元（假设无残料收入，且因管理不善需转出进项税额，此处简化未体现增值税转出，若涉及需额外处理）：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款 10 000</p><p class=\"p entry debit\">借：管理费用 12600</p><p class=\"p entry credit\">贷：待处理财产损溢——待处理流动资产损溢 20000</p><p class=\"p entry cont\" style=\"text-indent:2.00em\">应交税费——应交增值税（进项税额转出） 2,600</p></div><p class=\"p sub\">（3）自然灾害情形</p><p class=\"p\">对于自然灾害等不可抗力造成的盘亏：</p><p class=\"p\">进项税额可以继续抵扣，不需要转出！</p><p class=\"p\">所以，损失仅限于存货的账面成本（20,000元）。</p><div class=\"entries\"><p class=\"p entry debit\">借：其他应收款——保险公司      18,000</p><p class=\"p entry cont\" style=\"text-indent:2.00em\"><a class=\"wl\" data-go=\"45\">营业外支出</a>                2,000</p><p class=\"p entry credit\">贷：待处理财产损溢——待处理流动资产损溢    20,000</p></div>", "chars": 472}, {"a": 173, "b": 173, "ch": "金融资产", "sec": "", "title": "金融资产", "kind": "divider", "id": 18, "paras": [], "num": null, "text": "", "html": "", "chars": 0}, {"a": 175, "b": 181, "ch": "交易性金融资产", "sec": "概述", "title": "【科目设置】", "kind": "page", "id": 19, "paras": [{"k": "p", "t": "“交易性金融资产—成本” —— 初始成本，资产类；", "left": 0, "fc": 0}, {"k": "p", "t": "“交易性金融资产—公允价值变动” —— 持有期间公允价值变动，资产类；", "left": 0, "fc": 0}, {"k": "p", "t": "“公允价值变动损益” —— 持有期间公允价值变动形成的损益，损益类；", "left": 0, "fc": 0}, {"k": "p", "t": "“投资收益” —— 交易费用（冲减）、持有期间股利 / 利息收益、处置损益，损益类（收入）；", "left": 0, "fc": 0}, {"k": "p", "t": "“应收股利” —— 已宣告但尚未发放的股利，资产类；", "left": 0, "fc": 0}, {"k": "p", "t": "“应收利息” —— 已到付息期但尚未领取的利息，资产类。", "left": 0, "fc": 0}], "num": 17, "text": "“交易性金融资产—成本” —— 初始成本，资产类；\n“交易性金融资产—公允价值变动” —— 持有期间公允价值变动，资产类；\n“公允价值变动损益” —— 持有期间公允价值变动形成的损益，损益类；\n“投资收益” —— 交易费用（冲减）、持有期间股利 / 利息收益、处置损益，损益类（收入）；\n“应收股利” —— 已宣告但尚未发放的股利，资产类；\n“应收利息” —— 已到付息期但尚未领取的利息，资产类。", "html": "<p class=\"p\">“交易性金融资产—成本” —— 初始成本，资产类；</p><p class=\"p\">“交易性金融资产—公允价值变动” —— 持有期间公允价值变动，资产类；</p><p class=\"p\">“<a class=\"wl\" data-go=\"27\">公允价值变动损益</a>” —— 持有期间公允价值变动形成的损益，损益类；</p><p class=\"p\">“<a class=\"wl\" data-go=\"27\">投资收益</a>” —— 交易费用（冲减）、持有期间股利 / 利息收益、处置损益，损益类（收入）；</p><p class=\"p\">“<a class=\"wl\" data-go=\"21\">应收股利</a>” —— 已宣告但尚未发放的股利，资产类；</p><p class=\"p\">“<a class=\"wl\" data-go=\"39\">应收利息</a>” —— 已到付息期但尚未领取的利息，资产类。</p>", "chars": 194}, {"a": 183, "b": 187, "ch": "交易性金融资产", "sec": "一初始计量", "title": "1. 初始取得时", "kind": "page", "id": 20, "paras": [{"k": "p", "t": "1.初始取得时", "left": 0, "fc": 0}, {"k": "p", "t": "借：交易性金融资产——成本          【公允价值】", "left": 1.5, "fc": 0}, {"k": "p", "t": "    应收股利 / 应收利息             【已宣告未发放的股利/利息】", "left": 1.5, "fc": 0}, {"k": "p", "t": "    投资收益                        【交易费用】", "left": 1.5, "fc": 0}, {"k": "p", "t": "贷：银行存款 / 其他货币资金       【实际支付总额】", "left": 1.5, "fc": 0}], "num": 18, "text": "1.初始取得时\n借：交易性金融资产——成本          【公允价值】\n    应收股利 / 应收利息             【已宣告未发放的股利/利息】\n    投资收益                        【交易费用】\n贷：银行存款 / 其他货币资金       【实际支付总额】", "html": "<p class=\"p\">1.初始取得时</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:1.50em\">借：<a class=\"wl\" data-go=\"19\">交易性金融资产</a>——成本          【公允价值】</p><p class=\"p entry cont\" style=\"margin-left:1.50em\">    <a class=\"wl\" data-go=\"21\">应收股利</a> / 应收利息             【已宣告未发放的股利/利息】</p><p class=\"p entry cont\" style=\"margin-left:1.50em\">    <a class=\"wl\" data-go=\"27\">投资收益</a>                        【交易费用】</p><p class=\"p entry credit\" style=\"margin-left:1.50em\">贷：银行存款 / 其他货币资金       【实际支付总额】</p></div>", "chars": 146}, {"a": 188, "b": 192, "ch": "交易性金融资产", "sec": "一初始计量", "title": "2. 收到已宣告但尚未发放的股利 / 利息", "kind": "page", "id": 21, "paras": [{"k": "p", "t": "2.收到已宣告但尚未发放的股利 / 已到期但尚未领取的利息时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款\n贷：应收股利 / 应收利息", "left": 6.0, "fc": 0}, {"k": "p", "t": "✅ 说明：", "left": 0, "fc": 0}, {"k": "p", "t": "实际收到现金股利，冲销“应收股利”科目。", "left": 0, "fc": 0}], "num": 19, "text": "2.收到已宣告但尚未发放的股利 / 已到期但尚未领取的利息时：\n借：银行存款\n贷：应收股利 / 应收利息\n✅ 说明：\n实际收到现金股利，冲销“应收股利”科目。", "html": "<p class=\"p\">2.收到已宣告但尚未发放的股利 / 已到期但尚未领取的利息时：</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:6.00em\">借：银行存款<br>贷：应收股利 / <a class=\"wl\" data-go=\"39\">应收利息</a></p></div><p class=\"p note\">✅ 说明：</p><p class=\"p\">实际收到现金股利，冲销“应收股利”科目。</p>", "chars": 75}, {"a": 193, "b": 195, "ch": "交易性金融资产", "sec": "一初始计量", "title": "“派 / 转 / 送”对照表", "kind": "page", "id": 22, "paras": [{"k": "table", "rows": [["派", "“资本公积—现金股利” → 分配现金股利", "减少资本公积"], ["转", "“资本公积—股本” → 转增股本", "不改变所有者权益总额，仅结构变化"], ["送", "“未分配利润—股本” → 送红股", "减少未分配利润，增加股本"]]}, {"k": "p", "t": "“10派4”表示每10股派发现金4元，属于“派”，影响“资本公积”或“盈余公积”；\n“10转5”表示每10股转增5股，属于“转”，由资本公积转增股本；\n“10送3”表示每10股送3股红股，属于“送”，由未分配利润转入股本。", "left": 0, "fc": 0}], "num": 20, "text": "派 “资本公积—现金股利” → 分配现金股利 减少资本公积 转 “资本公积—股本” → 转增股本 不改变所有者权益总额，仅结构变化 送 “未分配利润—股本” → 送红股 减少未分配利润，增加股本\n“10派4”表示每10股派发现金4元，属于“派”，影响“资本公积”或“盈余公积”；\n“10转5”表示每10股转增5股，属于“转”，由资本公积转增股本；\n“10送3”表示每10股送3股红股，属于“送”，由未分配利润转入股本。", "html": "<div class=\"tblwrap\"><table class=\"doc-tbl\"><tr><td>派</td><td>“资本公积—现金股利” → 分配现金股利</td><td>减少资本公积</td></tr><tr><td>转</td><td>“资本公积—股本” → 转增股本</td><td>不改变所有者权益总额，仅结构变化</td></tr><tr><td>送</td><td>“未分配利润—股本” → 送红股</td><td>减少未分配利润，增加股本</td></tr></table></div><p class=\"p\">“10派4”表示每10股派发现金4元，属于“派”，影响“资本公积”或“<a class=\"wl\" data-go=\"66\">盈余公积</a>”；<br>“10转5”表示每10股转增5股，属于“转”，由资本公积转增股本；<br>“10送3”表示每10股送3股红股，属于“送”，由未分配利润转入股本。</p>", "chars": 198}, {"a": 197, "b": 198, "ch": "交易性金融资产", "sec": "二.后续计量", "title": "一、持有期间宣告发放现金股利或利息", "kind": "page", "id": 23, "paras": [{"k": "p", "t": "借：应收股利（或应收利息）\n　　贷：投资收益", "left": 0, "fc": 0}], "num": 21, "text": "借：应收股利（或应收利息）\n　　贷：投资收益", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"21\">应收股利</a>（或应收利息）<br>　　贷：<a class=\"wl\" data-go=\"27\">投资收益</a></p></div>", "chars": 21}, {"a": 199, "b": 200, "ch": "交易性金融资产", "sec": "二.后续计量", "title": "二、实际收到股利或利息", "kind": "page", "id": 24, "paras": [{"k": "p", "t": "借：银行存款（或其他货币资金）\n　　贷：应收股利（或应收利息）", "left": 0, "fc": 0}], "num": 22, "text": "借：银行存款（或其他货币资金）\n　　贷：应收股利（或应收利息）", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：银行存款（或其他货币资金）<br>　　贷：<a class=\"wl\" data-go=\"21\">应收股利</a>（或应收利息）</p></div>", "chars": 30}, {"a": 201, "b": 203, "ch": "交易性金融资产", "sec": "二.后续计量", "title": "三、公允价值上涨", "kind": "page", "id": 25, "paras": [{"k": "p", "t": "借：交易性金融资产——公允价值变动\n　　贷：公允价值变动损益", "left": 0, "fc": 0}, {"k": "p", "t": "说明：公允价值变动计入当期损益，增加利润。", "left": 0, "fc": 0}], "num": 23, "text": "借：交易性金融资产——公允价值变动\n　　贷：公允价值变动损益\n说明：公允价值变动计入当期损益，增加利润。", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"19\">交易性金融资产</a>——公允价值变动<br>　　贷：<a class=\"wl\" data-go=\"27\">公允价值变动损益</a></p></div><p class=\"p\">说明：公允价值变动计入当期损益，增加利润。</p>", "chars": 50}, {"a": 204, "b": 207, "ch": "交易性金融资产", "sec": "二.后续计量", "title": "四、公允价值下跌", "kind": "page", "id": 26, "paras": [{"k": "p", "t": "若公允价值低于账面余额，则确认公允价值变动损失。会计分录如下：", "left": 0, "fc": 0}, {"k": "p", "t": "借：公允价值变动损益\n　　贷：交易性金融资产——公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "说明：该损失直接减少当期利润，体现资产价值下降。", "left": 0, "fc": 0}], "num": 24, "text": "若公允价值低于账面余额，则确认公允价值变动损失。会计分录如下：\n借：公允价值变动损益\n　　贷：交易性金融资产——公允价值变动\n说明：该损失直接减少当期利润，体现资产价值下降。", "html": "<p class=\"p\">若公允价值低于账面余额，则确认公允价值变动损失。会计分录如下：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"27\">公允价值变动损益</a><br>　　贷：<a class=\"wl\" data-go=\"19\">交易性金融资产</a>——公允价值变动</p></div><p class=\"p\">说明：该损失直接减少当期利润，体现资产价值下降。</p>", "chars": 84}, {"a": 208, "b": 213, "ch": "交易性金融资产", "sec": "二.后续计量", "title": "五、出售交易性金融资产", "kind": "page", "id": 27, "paras": [{"k": "p", "t": "出售时，需将交易性金融资产的全部账面价值结转，并确认最终的投资收益或损失。会计分录如下：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款（或其他货币资金）\n　　贷：交易性金融资产——成本", "left": 0, "fc": 0}, {"k": "p", "t": "——公允价值变动\n　　　　投资收益（或借记，视差额方向而定）", "left": 0, "fc": 11.0}, {"k": "p", "t": "同时，将原计入“公允价值变动损益”的累计金额转入“投资收益”，以统一反映整体投资成果。分录为：", "left": 0, "fc": 0}, {"k": "p", "t": "借：公允价值变动损益\n　　贷：投资收益\n（若原为贷方余额；反之则做相反分录）", "left": 0, "fc": 0}], "num": 25, "text": "出售时，需将交易性金融资产的全部账面价值结转，并确认最终的投资收益或损失。会计分录如下：\n借：银行存款（或其他货币资金）\n　　贷：交易性金融资产——成本\n——公允价值变动\n　　　　投资收益（或借记，视差额方向而定）\n同时，将原计入“公允价值变动损益”的累计金额转入“投资收益”，以统一反映整体投资成果。分录为：\n借：公允价值变动损益\n　　贷：投资收益\n（若原为贷方余额；反之则做相反分录）", "html": "<p class=\"p\">出售时，需将<a class=\"wl\" data-go=\"19\">交易性金融资产</a>的全部账面价值结转，并确认最终的投资收益或损失。会计分录如下：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款（或其他货币资金）<br>　　贷：交易性金融资产——成本</p><p class=\"p entry cont\" style=\"text-indent:11.00em\">——公允价值变动<br>　　　　投资收益（或借记，视差额方向而定）</p></div><p class=\"p\">同时，将原计入“公允价值变动损益”的累计金额转入“投资收益”，以统一反映整体投资成果。分录为：</p><div class=\"entries\"><p class=\"p entry debit\">借：公允价值变动损益<br>　　贷：投资收益<br>（若原为贷方余额；反之则做相反分录）</p></div>", "chars": 186, "demos": [28]}, {"a": 215, "b": 251, "ch": "交易性金融资产", "sec": "三例题", "title": "【例题】购入股票至处置全程", "kind": "example", "id": 28, "paras": [{"k": "p", "t": "【题目】", "left": 0, "fc": 0}, {"k": "p", "t": "甲公司2019年5月20日从证券交易所购入乙公司股票100万股，占乙公司有表决权股份的5%，支付价款合计508万元，其中包含证券交易税等交易费用1万元，已宣告但尚未发放的上年度现金股利7万元。甲公司将该股票划分为交易性金融资产。", "left": 0, "fc": 0}, {"k": "p", "t": "相关后续事项如下：", "left": 0, "fc": 0}, {"k": "p", "t": "2019年6月20日，甲公司收到乙公司发放的2018年度现金股利7万元。", "left": 0, "fc": 0}, {"k": "p", "t": "2019年6月30日，乙公司股票收盘价为每股5.20元。", "left": 0, "fc": 0}, {"k": "p", "t": "2019年12月31日，甲公司仍持有乙公司股票；当日，乙公司股票收盘价为每股4.90元。", "left": 0, "fc": 0}, {"k": "p", "t": "2020年4月20日，乙公司宣告发放2019年度现金股利20万元。", "left": 0, "fc": 0}, {"k": "p", "t": "2020年5月10日，甲公司收到乙公司发放的2019年度现金股利20万元。", "left": 0, "fc": 0}, {"k": "p", "t": "2020年5月17日，甲公司以每股4.50元的价格将股票全部转让，同时支付证券交易税等交易费用2万元。", "left": 0, "fc": 0}, {"k": "p", "t": "（1）2019年5月20日：购入股票", "left": 0, "fc": 0}, {"k": "p", "t": "借：交易性金融资产——成本        500", "left": 0, "fc": 0}, {"k": "p", "t": "    应收股利                      7", "left": 0, "fc": 0}, {"k": "p", "t": "    投资收益                      1", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：银行存款                    508", "left": 0, "fc": 0}, {"k": "p", "t": "（2）2019年6月20日：收到现金股利", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款                      7", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收股利                    7", "left": 0, "fc": 0}, {"k": "p", "t": "（3）2019年6月30日：公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "借：交易性金融资产——公允价值变动  20", "left": 0, "fc": 0}, {"k": "p", "t": "贷：公允价值变动损益            20", "left": 0, "fc": 0}, {"k": "p", "t": "（4）2019年12月31日：再次公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "借：公允价值变动损益              30", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：交易性金融资产——公允价值变动  30", "left": 0, "fc": 0}, {"k": "p", "t": "（5）2020年5月10日：收到2019年度现金股利", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款                      20", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：投资收益                    20", "left": 0, "fc": 0}, {"k": "p", "t": "（6）2020年5月17日：出售股票", "left": 0, "fc": 0}, {"k": "p", "t": "出售价款 = 100万 × 4.50 = 450万元", "left": 0, "fc": 0}, {"k": "p", "t": "实际收到金额 = 450 - 2 = 448万元（扣除交易费用）", "left": 0, "fc": 0}, {"k": "p", "t": "账面价值 = 成本500 + 公允价值变动（+20 -30）= 490万元", "left": 0, "fc": 0}, {"k": "p", "t": "实际出售损失 = 450 - 490 = -40万元", "left": 0, "fc": 0}, {"k": "p", "t": "最终投资收益总额 = 18万元（亏损）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款                      448", "left": 0, "fc": 0}, {"k": "p", "t": "    公允价值变动损益              30", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：交易性金融资产——成本        500", "left": 0, "fc": 0}, {"k": "p", "t": "        交易性金融资产——公允价值变动  20", "left": 0, "fc": 0}, {"k": "p", "t": "        投资收益                      18", "left": 0, "fc": 0}], "num": null, "text": "【题目】\n甲公司2019年5月20日从证券交易所购入乙公司股票100万股，占乙公司有表决权股份的5%，支付价款合计508万元，其中包含证券交易税等交易费用1万元，已宣告但尚未发放的上年度现金股利7万元。甲公司将该股票划分为交易性金融资产。\n相关后续事项如下：\n2019年6月20日，甲公司收到乙公司发放的2018年度现金股利7万元。\n2019年6月30日，乙公司股票收盘价为每股5.20元。\n2019年12月31日，甲公司仍持有乙公司股票；当日，乙公司股票收盘价为每股4.90元。\n2020年4月20日，乙公司宣告发放2019年度现金股利20万元。\n2020年5月10日，甲公司收到乙公司发放的2019年度现金股利20万元。\n2020年5月17日，甲公司以每股4.50元的价格将股票全部转让，同时支付证券交易税等交易费用2万元。\n（1）2019年5月20日：购入股票\n借：交易性金融资产——成本        500\n    应收股利                      7\n    投资收益                      1\n    贷：银行存款                    508\n（2）2019年6月20日：收到现金股利\n借：银行存款                      7\n    贷：应收股利                    7\n（3）2019年6月30日：公允价值变动\n借：交易性金融资产——公允价值变动  20\n贷：公允价值变动损益            20\n（4）2019年12月31日：再次公允价值变动\n借：公允价值变动损益              30\n    贷：交易性金融资产——公允价值变动  30\n（5）2020年5月10日：收到2019年度现金股利\n借：银行存款                      20\n    贷：投资收益                    20\n（6）2020年5月17日：出售股票\n出售价款 = 100万 × 4.50 = 450万元\n实际收到金额 = 450 - 2 = 448万元（扣除交易费用）\n账面价值 = 成本500 + 公允价值变动（+20 -30）= 490万元\n实际出售损失 = 450 - 490 = -40万元\n最终投资收益总额 = 18万元（亏损）\n借：银行存款                      448\n    公允价值变动损益              30\n    贷：交易性金融资产——成本        500\n        交易性金融资产——公允价值变动  20\n        投资收益                      18", "html": "<p class=\"p\">【题目】</p><p class=\"p\">甲公司2019年5月20日从证券交易所购入乙公司股票100万股，占乙公司有表决权股份的5%，支付价款合计508万元，其中包含证券交易税等交易费用1万元，已宣告但尚未发放的上年度现金股利7万元。甲公司将该股票划分为<a class=\"wl\" data-go=\"19\">交易性金融资产</a>。</p><p class=\"p\">相关后续事项如下：</p><p class=\"p\">2019年6月20日，甲公司收到乙公司发放的2018年度现金股利7万元。</p><p class=\"p\">2019年6月30日，乙公司股票收盘价为每股5.20元。</p><p class=\"p\">2019年12月31日，甲公司仍持有乙公司股票；当日，乙公司股票收盘价为每股4.90元。</p><p class=\"p\">2020年4月20日，乙公司宣告发放2019年度现金股利20万元。</p><p class=\"p\">2020年5月10日，甲公司收到乙公司发放的2019年度现金股利20万元。</p><p class=\"p\">2020年5月17日，甲公司以每股4.50元的价格将股票全部转让，同时支付证券交易税等交易费用2万元。</p><p class=\"p sub\">（1）2019年5月20日：购入股票</p><div class=\"entries\"><p class=\"p entry debit\">借：交易性金融资产——成本        500</p><p class=\"p entry cont\">    <a class=\"wl\" data-go=\"21\">应收股利</a>                      7</p><p class=\"p entry cont\">    <a class=\"wl\" data-go=\"27\">投资收益</a>                      1</p><p class=\"p entry credit\">    贷：银行存款                    508</p></div><p class=\"p sub\">（2）2019年6月20日：收到现金股利</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款                      7</p><p class=\"p entry credit\">    贷：应收股利                    7</p></div><p class=\"p sub\">（3）2019年6月30日：公允价值变动</p><div class=\"entries\"><p class=\"p entry debit\">借：交易性金融资产——公允价值变动  20</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"27\">公允价值变动损益</a>            20</p></div><p class=\"p sub\">（4）2019年12月31日：再次公允价值变动</p><div class=\"entries\"><p class=\"p entry debit\">借：公允价值变动损益              30</p><p class=\"p entry credit\">    贷：交易性金融资产——公允价值变动  30</p></div><p class=\"p sub\">（5）2020年5月10日：收到2019年度现金股利</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款                      20</p><p class=\"p entry credit\">    贷：投资收益                    20</p></div><p class=\"p sub\">（6）2020年5月17日：出售股票</p><p class=\"p\">出售价款 = 100万 × 4.50 = 450万元</p><p class=\"p\">实际收到金额 = 450 - 2 = 448万元（扣除交易费用）</p><p class=\"p\">账面价值 = 成本500 + 公允价值变动（+20 -30）= 490万元</p><p class=\"p\">实际出售损失 = 450 - 490 = -40万元</p><p class=\"p\">最终投资收益总额 = 18万元（亏损）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款                      448</p><p class=\"p entry cont\">    公允价值变动损益              30</p><p class=\"p entry credit\">    贷：交易性金融资产——成本        500</p><p class=\"p entry cont\">        交易性金融资产——公允价值变动  20</p><p class=\"p entry cont\">        投资收益                      18</p></div>", "chars": 1108, "attach": 27}, {"a": 254, "b": 256, "ch": "应收账款", "sec": "", "title": "定义与构成", "kind": "page", "id": 29, "paras": [{"k": "p", "t": "定义：因销售商品、提供服务等经营活动，向购货单位或接受服务单位收取的款项，包括：", "left": 0, "fc": 0}, {"k": "p", "t": "销售商品或提供服务的价款", "left": 0, "fc": 0}, {"k": "p", "t": "增值税及代购货单位垫付的包装费、运杂费等", "left": 0, "fc": 0}], "num": 26, "text": "定义：因销售商品、提供服务等经营活动，向购货单位或接受服务单位收取的款项，包括：\n销售商品或提供服务的价款\n增值税及代购货单位垫付的包装费、运杂费等", "html": "<p class=\"p\">定义：因销售商品、提供服务等经营活动，向购货单位或接受服务单位收取的款项，包括：</p><p class=\"p\">销售商品或提供服务的价款</p><p class=\"p\">增值税及代购货单位垫付的包装费、运杂费等</p>", "chars": 72}, {"a": 257, "b": 260, "ch": "应收账款", "sec": "", "title": "商业折扣与现金折扣", "kind": "page", "id": 30, "paras": [{"k": "p", "t": "商业折扣（在确认收入时直接扣除）", "left": 0, "fc": 0}, {"k": "p", "t": "例如：2/10，1/20，n/30（即10天内付款享2%折扣，20天内享1%，超过30天无折扣）", "left": 0, "fc": 0}, {"k": "p", "t": "总价法下：按原价入账，实际发生折扣时冲减收入", "left": 0, "fc": 0}, {"k": "p", "t": "净价法下：按预计可收到金额入账（较少使用）", "left": 0, "fc": 0}], "num": 27, "text": "商业折扣（在确认收入时直接扣除）\n例如：2/10，1/20，n/30（即10天内付款享2%折扣，20天内享1%，超过30天无折扣）\n总价法下：按原价入账，实际发生折扣时冲减收入\n净价法下：按预计可收到金额入账（较少使用）", "html": "<p class=\"p\">商业折扣（在确认收入时直接扣除）</p><p class=\"p\">例如：2/10，1/20，n/30（即10天内付款享2%折扣，20天内享1%，超过30天无折扣）</p><p class=\"p\">总价法下：按原价入账，实际发生折扣时冲减收入</p><p class=\"p\">净价法下：按预计可收到金额入账（较少使用）</p>", "chars": 107}, {"a": 261, "b": 264, "ch": "应收账款", "sec": "", "title": "（1）确认收入时", "kind": "page", "id": 31, "paras": [{"k": "p", "t": "（1）确认收入时（总额入账，按可能收到金额确认）", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收账款", "left": 0, "fc": 0}, {"k": "p", "t": "贷：主营业务收入", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（销项税额）", "left": 0, "fc": 2.0}], "num": 28, "text": "（1）确认收入时（总额入账，按可能收到金额确认）\n借：应收账款\n贷：主营业务收入\n应交税费——应交增值税（销项税额）", "html": "<p class=\"p sub\">（1）确认收入时（总额入账，按可能收到金额确认）</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"29\">应收账款</a></p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a></p><p class=\"p entry cont\" style=\"text-indent:2.00em\">应交税费——应交增值税（销项税额）</p></div>", "chars": 55}, {"a": 265, "b": 267, "ch": "应收账款", "sec": "", "title": "（2）客户在折扣期内付款", "kind": "page", "id": 32, "paras": [{"k": "p", "t": "（2）客户在折扣期内付款（满足现金折扣条件，采用总价法）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款", "left": 0, "fc": 0}, {"k": "p", "t": "财务费用\n贷：应收账款", "left": 0, "fc": 0}], "num": 29, "text": "（2）客户在折扣期内付款（满足现金折扣条件，采用总价法）\n借：银行存款\n财务费用\n贷：应收账款", "html": "<p class=\"p sub\">（2）客户在折扣期内付款（满足<a class=\"wl\" data-go=\"30\">现金折扣</a>条件，采用总价法）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款</p></div><p class=\"p\">财务费用<br>贷：<a class=\"wl\" data-go=\"29\">应收账款</a></p>", "chars": 44}, {"a": 268, "b": 270, "ch": "应收账款", "sec": "", "title": "（3）客户未在折扣期内付款", "kind": "page", "id": 33, "paras": [{"k": "p", "t": "（3）客户未在折扣期内付款（不享受现金折扣）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款", "left": 0, "fc": 2.0}, {"k": "p", "t": "贷：应收账款", "left": 0, "fc": 2.0}], "num": 30, "text": "（3）客户未在折扣期内付款（不享受现金折扣）\n借：银行存款\n贷：应收账款", "html": "<p class=\"p sub\">（3）客户未在折扣期内付款（不享受<a class=\"wl\" data-go=\"30\">现金折扣</a>）</p><div class=\"entries\"><p class=\"p entry debit\" style=\"text-indent:2.00em\">借：银行存款</p><p class=\"p entry credit\" style=\"text-indent:2.00em\">贷：<a class=\"wl\" data-go=\"29\">应收账款</a></p></div>", "chars": 34}, {"a": 271, "b": 272, "ch": "应收账款", "sec": "", "title": "（4）以应收账款质押取得短期借款", "kind": "page", "id": 34, "paras": [{"k": "p", "t": "（4）以应收账款质押取得短期借款（附追索权）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款\n　　贷：短期借款", "left": 0, "fc": 0}], "num": 31, "text": "（4）以应收账款质押取得短期借款（附追索权）\n借：银行存款\n　　贷：短期借款", "html": "<p class=\"p sub\">（4）以<a class=\"wl\" data-go=\"29\">应收账款</a>质押取得短期借款（附追索权）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款<br>　　贷：短期借款</p></div>", "chars": 36}, {"a": 273, "b": 274, "ch": "应收账款", "sec": "", "title": "（5）出售应收账款", "kind": "page", "id": 35, "paras": [{"k": "p", "t": "（5）出售应收账款（不附追索权）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款\n　　坏账准备（如有）\n　　投资收益（或借记“投资损失”）\n　　贷：应收账款", "left": 0, "fc": 0}], "num": 32, "text": "（5）出售应收账款（不附追索权）\n借：银行存款\n　　坏账准备（如有）\n　　投资收益（或借记“投资损失”）\n　　贷：应收账款", "html": "<p class=\"p sub\">（5）出售<a class=\"wl\" data-go=\"29\">应收账款</a>（不附追索权）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款<br>　　<a class=\"wl\" data-go=\"37\">坏账准备</a>（如有）<br>　　<a class=\"wl\" data-go=\"27\">投资收益</a>（或借记“投资损失”）<br>　　贷：应收账款</p></div>", "chars": 57, "demos": [36]}, {"a": 275, "b": 285, "ch": "应收账款", "sec": "", "title": "赊销业务综合案例（商业折扣＋代垫运杂费）", "kind": "example", "id": 36, "paras": [{"k": "p", "t": "华联实业股份有限公司赊销一批商品，按价目表价格计算，货款金额总计10000元，给买方的商业折扣为10%，适用的增值税税率为13%，代垫运杂费500元（假设不作为计税基数）", "left": 0, "fc": 0}, {"k": "p", "t": "（1）赊销商品并代垫运杂费（确认应收账款）：", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收账款 10670", "left": 0, "fc": 0}, {"k": "p", "t": "贷：主营业务收入 9000（商业折扣后的货款金额）", "left": 0, "fc": 0}, {"k": "p", "t": "     应交税费——应交增值税（销项税额） 1170（商业折扣后货款计算的增值税）", "left": 0, "fc": 0}, {"k": "p", "t": "     银行存款 500（代垫的运杂费）", "left": 0, "fc": 0}, {"k": "p", "t": "（2）收到货款时：", "left": 0, "fc": 0}, {"k": "p", "t": "当企业收到买方支付的货款时，按实际收到的金额冲减应收账款。", "left": 0, "fc": 0}, {"k": "p", "t": "会计分录为：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款 10670", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应收账款 10670", "left": 0, "fc": 0}], "num": null, "text": "华联实业股份有限公司赊销一批商品，按价目表价格计算，货款金额总计10000元，给买方的商业折扣为10%，适用的增值税税率为13%，代垫运杂费500元（假设不作为计税基数）\n（1）赊销商品并代垫运杂费（确认应收账款）：\n借：应收账款 10670\n贷：主营业务收入 9000（商业折扣后的货款金额）\n     应交税费——应交增值税（销项税额） 1170（商业折扣后货款计算的增值税）\n     银行存款 500（代垫的运杂费）\n（2）收到货款时：\n当企业收到买方支付的货款时，按实际收到的金额冲减应收账款。\n会计分录为：\n借：银行存款 10670\n贷：应收账款 10670", "html": "<p class=\"p\">华联实业股份有限公司赊销一批商品，按价目表价格计算，货款金额总计10000元，给买方的<a class=\"wl\" data-go=\"30\">商业折扣</a>为10%，适用的增值税税率为13%，代垫运杂费500元（假设不作为计税基数）</p><p class=\"p sub\">（1）赊销商品并代垫运杂费（确认<a class=\"wl\" data-go=\"29\">应收账款</a>）：</p><div class=\"entries\"><p class=\"p entry debit\">借：应收账款 10670</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a> 9000（商业折扣后的货款金额）</p><p class=\"p entry cont\">     应交税费——应交增值税（销项税额） 1170（商业折扣后货款计算的增值税）</p><p class=\"p entry cont\">     银行存款 500（代垫的运杂费）</p></div><p class=\"p sub\">（2）收到货款时：</p><p class=\"p\">当企业收到买方支付的货款时，按实际收到的金额冲减应收账款。</p><p class=\"p\">会计分录为：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款 10670</p><p class=\"p entry credit\">贷：应收账款 10670</p></div>", "chars": 275, "attach": 35}, {"a": 288, "b": 297, "ch": "金融资产减值（建议放弃）", "sec": "一、应收账款损失准备", "title": "① 计提 / ② 转回 / ③ 核销", "kind": "page", "id": 37, "paras": [{"k": "p", "t": "一应收账款”损失准备处理", "left": 0, "fc": 0}, {"k": "p", "t": "① 计提：", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "贷：坏账准备 【“应收账款”的备抵科目】", "left": 0, "fc": 0}, {"k": "p", "t": "② 转回：", "left": 0, "fc": 0}, {"k": "p", "t": "借：坏账准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "③ 实际发生（核销）：", "left": 0, "fc": 0}, {"k": "p", "t": "借：坏账准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应收账款", "left": 0, "fc": 0}], "num": 33, "text": "一应收账款”损失准备处理\n① 计提：\n借：信用减值损失\n贷：坏账准备 【“应收账款”的备抵科目】\n② 转回：\n借：坏账准备\n贷：信用减值损失\n③ 实际发生（核销）：\n借：坏账准备\n贷：应收账款", "html": "<p class=\"p\">一<a class=\"wl\" data-go=\"29\">应收账款</a>”损失准备处理</p><p class=\"p sub\">① 计提：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"38\">信用减值损失</a></p><p class=\"p entry credit\">贷：坏账准备 【“应收账款”的备抵科目】</p></div><p class=\"p sub\">② 转回：</p><div class=\"entries\"><p class=\"p entry debit\">借：坏账准备</p><p class=\"p entry credit\">贷：信用减值损失</p></div><p class=\"p sub\">③ 实际发生（核销）：</p><div class=\"entries\"><p class=\"p entry debit\">借：坏账准备</p><p class=\"p entry credit\">贷：应收账款</p></div>", "chars": 87}, {"a": 298, "b": 315, "ch": "金融资产减值（建议放弃）", "sec": "二、债权投资损失准备", "title": "① 计提 / ② 转回 / ③ 到期 / ④ 处置", "kind": "page", "id": 38, "paras": [{"k": "p", "t": "二.债权投资”损失准备处理", "left": 0, "fc": 0}, {"k": "p", "t": "① 计提：", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "贷：债权投资减值准备 【资产类，“债权投资”备抵科目】", "left": 0, "fc": 0}, {"k": "p", "t": "【注】 本期期末未达到第三阶段时，下期期初摊余成本为减去减值准备之后的账面价值，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。", "left": 0, "fc": 0}, {"k": "p", "t": "② 转回：", "left": 0, "fc": 0}, {"k": "p", "t": "借：债权投资减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "③ 实际发生——到期时：", "left": 0, "fc": 0}, {"k": "p", "t": "实际减值＜计提：", "left": 0, "fc": 0}, {"k": "p", "t": "借：债权投资减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：信用减值损失 【差额部分】", "left": 0, "fc": 0}, {"k": "p", "t": "实际减值＞计提：", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失 【差额部分】", "left": 0, "fc": 0}, {"k": "p", "t": "贷：债权投资减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "剩余部分随“债权投资”所有明细按余额转出。", "left": 0, "fc": 0}, {"k": "p", "t": "④ 处理时：", "left": 0, "fc": 0}, {"k": "p", "t": "随“债权投资”所有明细按余额转出。 减值反映在投资收益", "left": 0, "fc": 0}], "num": 34, "text": "二.债权投资”损失准备处理\n① 计提：\n借：信用减值损失\n贷：债权投资减值准备 【资产类，“债权投资”备抵科目】\n【注】 本期期末未达到第三阶段时，下期期初摊余成本为减去减值准备之后的账面价值，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。\n② 转回：\n借：债权投资减值准备\n贷：信用减值损失\n③ 实际发生——到期时：\n实际减值＜计提：\n借：债权投资减值准备\n贷：信用减值损失 【差额部分】\n实际减值＞计提：\n借：信用减值损失 【差额部分】\n贷：债权投资减值准备\n剩余部分随“债权投资”所有明细按余额转出。\n④ 处理时：\n随“债权投资”所有明细按余额转出。 减值反映在投资收益", "html": "<p class=\"p h3\">二.债权投资”损失准备处理</p><p class=\"p sub\">① 计提：</p><div class=\"entries\"><p class=\"p entry debit\">借：信用减值损失</p><p class=\"p entry credit\">贷：债权投资减值准备 【资产类，“债权投资”备抵科目】</p></div><p class=\"p note\">【注】 本期期末未达到第三阶段时，下期期初摊余成本为减去减值准备之后的账面价值，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。</p><p class=\"p sub\">② 转回：</p><div class=\"entries\"><p class=\"p entry debit\">借：债权投资减值准备</p><p class=\"p entry credit\">贷：信用减值损失</p></div><p class=\"p sub\">③ 实际发生——到期时：</p><p class=\"p\">实际减值＜计提：</p><div class=\"entries\"><p class=\"p entry debit\">借：债权投资减值准备</p><p class=\"p entry credit\">贷：信用减值损失 【差额部分】</p></div><p class=\"p\">实际减值＞计提：</p><div class=\"entries\"><p class=\"p entry debit\">借：信用减值损失 【差额部分】</p><p class=\"p entry credit\">贷：债权投资减值准备</p></div><p class=\"p\">剩余部分随“债权投资”所有明细按余额转出。</p><p class=\"p sub\">④ 处理时：</p><p class=\"p\">随“债权投资”所有明细按余额转出。 减值反映在<a class=\"wl\" data-go=\"27\">投资收益</a></p>", "chars": 289, "demos": [39]}, {"a": 316, "b": 374, "ch": "金融资产减值（建议放弃）", "sec": "二、债权投资损失准备", "title": "【题目】债券购入、计息与减值全程", "kind": "example", "id": 39, "paras": [{"k": "p", "t": "题目", "left": 0, "fc": 0}, {"k": "p", "t": "甲公司为上市公司，20×7年至20×9年期间有关投资如下：本题不考虑所得税及其他相关税费。", "left": 0, "fc": 0}, {"k": "p", "t": "20×7年1月1日，甲公司购入乙公司公开发行的5年期、一次还本付息的公司债券。该债券面值总额为1250万元，票面利率为4.72%，实际支付价款1000万元。甲公司将其分类为以摊余成本计量的金融资产（即“债权投资”），并计划持有至到期。假设该债券的公允价值变动不影响其账面价值。", "left": 0, "fc": 0}, {"k": "p", "t": "20×7年12月31日，甲公司综合分析认为该债券的信用风险显著增加，按整个存续期确认预计信用损失金额为30万元。", "left": 0, "fc": 0}, {"k": "p", "t": "20×8年12月31日，甲公司综合分析认为该债券已发生信用减值，按整个存续期确认预计信用损失确认损失准备金额为80万元。", "left": 0, "fc": 0}, {"k": "p", "t": "20×9年12月31日，该债券到期，甲公司收回本金及利息。", "left": 0, "fc": 0}, {"k": "p", "t": "第二步：编制会计分录", "left": 0, "fc": 0}, {"k": "p", "t": "（1）20×7年1月1日：购入债券", "left": 0, "fc": 0}, {"k": "p", "t": "借：债权投资——成本        12,500,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：银行存款              10,000,000", "left": 0, "fc": 0}, {"k": "p", "t": "        债权投资——利息调整   2,500,000", "left": 0, "fc": 0}, {"k": "p", "t": "（2）20×7年12月31日：确认利息收入 & 减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "① 利息收入（实际利率法）", "left": 0, "fc": 0}, {"k": "p", "t": "摊余成本 = 1000万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息收入 = 1000 × 9% = 90万元", "left": 0, "fc": 0}, {"k": "p", "t": "应收利息 = 1250 × 4.72% = 59万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息调整摊销 = 90 - 59 = 31万元", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收利息               590,000", "left": 0, "fc": 0}, {"k": "p", "t": "    债权投资——利息调整     310,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：投资收益             900,000", "left": 0, "fc": 0}, {"k": "p", "t": "② 计提信用减值准备（第一阶段）", "left": 0, "fc": 2.0}, {"k": "p", "t": "信用风险显著增加 → 进入第二阶段", "left": 0, "fc": 2.0}, {"k": "p", "t": "预计信用损失 = 30万元", "left": 0, "fc": 2.0}, {"k": "p", "t": "借：信用减值损失           300,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：债权投资减值准备     300,000", "left": 0, "fc": 0}, {"k": "p", "t": "（3）20×8年12月31日：确认利息收入 & 减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "① 利息收入（实际利率法）", "left": 0, "fc": 0}, {"k": "p", "t": "上年末摊余成本 = 1000 + 31 = 1031万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息收入 = 1031 × 9% = 92.79万元", "left": 0, "fc": 0}, {"k": "p", "t": "应收利息 = 59万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息调整摊销 = 92.79 - 59 = 33.79万元", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收利息               590,000", "left": 0, "fc": 0}, {"k": "p", "t": "    债权投资——利息调整     337,900", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：投资收益             927,900", "left": 0, "fc": 0}, {"k": "p", "t": "② 计提信用减值准备（第三阶段）", "left": 0, "fc": 0}, {"k": "p", "t": "已发生信用减值 → 进入第三阶段", "left": 0, "fc": 0}, {"k": "p", "t": "预计信用损失 = 80万元", "left": 0, "fc": 0}, {"k": "p", "t": "本期新增减值 = 80 - 30 = 50万元", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失           500,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：债权投资减值准备     500,000", "left": 0, "fc": 0}, {"k": "p", "t": "（4）20×9年12月31日：债券到期", "left": 0, "fc": 0}, {"k": "p", "t": "收回本金 + 累计利息 = 1250 + (1250×4.72%×5) = 1545万元", "left": 0, "fc": 0}, {"k": "p", "t": "但需先结转剩余利息和减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "① 最后一年利息收入", "left": 0, "fc": 0}, {"k": "p", "t": "上年末摊余成本 = 1031 + 33.79 = 1064.79万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息收入 = 1064.79 × 9% = 95.83万元", "left": 0, "fc": 0}, {"k": "p", "t": "应收利息 = 59万元", "left": 0, "fc": 0}, {"k": "p", "t": "利息调整摊销 = 95.83 - 59 = 36.83万元", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收利息               590,000", "left": 0, "fc": 0}, {"k": "p", "t": "    债权投资——利息调整     368,300", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：投资收益             958,300", "left": 0, "fc": 0}, {"k": "p", "t": "② 收回全部款项", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款               15,450,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收利息             590,000", "left": 0, "fc": 0}, {"k": "p", "t": "        债权投资——成本       12,500,000", "left": 0, "fc": 0}, {"k": "p", "t": "        债权投资——利息调整   2,500,000", "left": 0, "fc": 0}, {"k": "p", "t": "        债权投资减值准备     800,000", "left": 0, "fc": 0}], "num": null, "text": "题目\n甲公司为上市公司，20×7年至20×9年期间有关投资如下：本题不考虑所得税及其他相关税费。\n20×7年1月1日，甲公司购入乙公司公开发行的5年期、一次还本付息的公司债券。该债券面值总额为1250万元，票面利率为4.72%，实际支付价款1000万元。甲公司将其分类为以摊余成本计量的金融资产（即“债权投资”），并计划持有至到期。假设该债券的公允价值变动不影响其账面价值。\n20×7年12月31日，甲公司综合分析认为该债券的信用风险显著增加，按整个存续期确认预计信用损失金额为30万元。\n20×8年12月31日，甲公司综合分析认为该债券已发生信用减值，按整个存续期确认预计信用损失确认损失准备金额为80万元。\n20×9年12月31日，该债券到期，甲公司收回本金及利息。\n第二步：编制会计分录\n（1）20×7年1月1日：购入债券\n借：债权投资——成本        12,500,000\n    贷：银行存款              10,000,000\n        债权投资——利息调整   2,500,000\n（2）20×7年12月31日：确认利息收入 & 减值准备\n① 利息收入（实际利率法）\n摊余成本 = 1000万元\n利息收入 = 1000 × 9% = 90万元\n应收利息 = 1250 × 4.72% = 59万元\n利息调整摊销 = 90 - 59 = 31万元\n借：应收利息               590,000\n    债权投资——利息调整     310,000\n    贷：投资收益             900,000\n② 计提信用减值准备（第一阶段）\n信用风险显著增加 → 进入第二阶段\n预计信用损失 = 30万元\n借：信用减值损失           300,000\n    贷：债权投资减值准备     300,000\n（3）20×8年12月31日：确认利息收入 & 减值准备\n① 利息收入（实际利率法）\n上年末摊余成本 = 1000 + 31 = 1031万元\n利息收入 = 1031 × 9% = 92.79万元\n应收利息 = 59万元\n利息调整摊销 = 92.79 - 59 = 33.79万元\n借：应收利息               590,000\n    债权投资——利息调整     337,900\n    贷：投资收益             927,900\n② 计提信用减值准备（第三阶段）\n已发生信用减值 → 进入第三阶段\n预计信用损失 = 80万元\n本期新增减值 = 80 - 30 = 50万元\n借：信用减值损失           500,000\n    贷：债权投资减值准备     500,000\n（4）20×9年12月31日：债券到期\n收回本金 + 累计利息 = 1250 + (1250×4.72%×5) = 1545万元\n但需先结转剩余利息和减值准备\n① 最后一年利息收入\n上年末摊余成本 = 1031 + 33.79 = 1064.79万元\n利息收入 = 1064.79 × 9% = 95.83万元\n应收利息 = 59万元\n利息调整摊销 = 95.83 - 59 = 36.83万元\n借：应收利息               590,000\n    债权投资——利息调整     368,300\n    贷：投资收益             958,300\n② 收回全部款项\n借：银行存款               15,450,000\n    贷：应收利息             590,000\n        债权投资——成本       12,500,000\n        债权投资——利息调整   2,500,000\n        债权投资减值准备     800,000", "html": "<p class=\"p\">题目</p><p class=\"p\">甲公司为上市公司，20×7年至20×9年期间有关投资如下：本题不考虑所得税及其他相关税费。</p><p class=\"p\">20×7年1月1日，甲公司购入乙公司公开发行的5年期、一次还本付息的公司债券。该债券面值总额为1250万元，票面利率为4.72%，实际支付价款1000万元。甲公司将其分类为以摊余成本计量的金融资产（即“<a class=\"wl\" data-go=\"38\">债权投资</a>”），并计划持有至到期。假设该债券的公允价值变动不影响其账面价值。</p><p class=\"p\">20×7年12月31日，甲公司综合分析认为该债券的信用风险显著增加，按整个存续期确认预计信用损失金额为30万元。</p><p class=\"p\">20×8年12月31日，甲公司综合分析认为该债券已发生信用减值，按整个存续期确认预计信用损失确认损失准备金额为80万元。</p><p class=\"p\">20×9年12月31日，该债券到期，甲公司收回本金及利息。</p><p class=\"p\">第二步：编制会计分录</p><p class=\"p sub\">（1）20×7年1月1日：购入债券</p><div class=\"entries\"><p class=\"p entry debit\">借：债权投资——成本        12,500,000</p><p class=\"p entry credit\">    贷：银行存款              10,000,000</p><p class=\"p entry cont\">        债权投资——利息调整   2,500,000</p></div><p class=\"p sub\">（2）20×7年12月31日：确认利息收入 &amp; 减值准备</p><p class=\"p sub\">① 利息收入（实际利率法）</p><p class=\"p\">摊余成本 = 1000万元</p><p class=\"p\">利息收入 = 1000 × 9% = 90万元</p><p class=\"p\">应收利息 = 1250 × 4.72% = 59万元</p><p class=\"p\">利息调整摊销 = 90 - 59 = 31万元</p><div class=\"entries\"><p class=\"p entry debit\">借：应收利息               590,000</p><p class=\"p entry cont\">    债权投资——利息调整     310,000</p><p class=\"p entry credit\">    贷：<a class=\"wl\" data-go=\"27\">投资收益</a>             900,000</p></div><p class=\"p sub\" style=\"text-indent:2.00em\">② 计提信用减值准备（第一阶段）</p><p class=\"p\" style=\"text-indent:2.00em\">信用风险显著增加 → 进入第二阶段</p><p class=\"p\" style=\"text-indent:2.00em\">预计信用损失 = 30万元</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"38\">信用减值损失</a>           300,000</p><p class=\"p entry credit\">    贷：<a class=\"wl\" data-go=\"38\">债权投资减值准备</a>     300,000</p></div><p class=\"p sub\">（3）20×8年12月31日：确认利息收入 &amp; 减值准备</p><p class=\"p sub\">① 利息收入（实际利率法）</p><p class=\"p\">上年末摊余成本 = 1000 + 31 = 1031万元</p><p class=\"p\">利息收入 = 1031 × 9% = 92.79万元</p><p class=\"p\">应收利息 = 59万元</p><p class=\"p\">利息调整摊销 = 92.79 - 59 = 33.79万元</p><div class=\"entries\"><p class=\"p entry debit\">借：应收利息               590,000</p><p class=\"p entry cont\">    债权投资——利息调整     337,900</p><p class=\"p entry credit\">    贷：投资收益             927,900</p></div><p class=\"p sub\">② 计提信用减值准备（第三阶段）</p><p class=\"p\">已发生信用减值 → 进入第三阶段</p><p class=\"p\">预计信用损失 = 80万元</p><p class=\"p\">本期新增减值 = 80 - 30 = 50万元</p><div class=\"entries\"><p class=\"p entry debit\">借：信用减值损失           500,000</p><p class=\"p entry credit\">    贷：债权投资减值准备     500,000</p></div><p class=\"p sub\">（4）20×9年12月31日：债券到期</p><p class=\"p\">收回本金 + 累计利息 = 1250 + (1250×4.72%×5) = 1545万元</p><p class=\"p\">但需先结转剩余利息和减值准备</p><p class=\"p sub\">① 最后一年利息收入</p><p class=\"p\">上年末摊余成本 = 1031 + 33.79 = 1064.79万元</p><p class=\"p\">利息收入 = 1064.79 × 9% = 95.83万元</p><p class=\"p\">应收利息 = 59万元</p><p class=\"p\">利息调整摊销 = 95.83 - 59 = 36.83万元</p><div class=\"entries\"><p class=\"p entry debit\">借：应收利息               590,000</p><p class=\"p entry cont\">    债权投资——利息调整     368,300</p><p class=\"p entry credit\">    贷：投资收益             958,300</p></div><p class=\"p sub\">② 收回全部款项</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款               15,450,000</p><p class=\"p entry credit\">    贷：应收利息             590,000</p><p class=\"p entry cont\">        债权投资——成本       12,500,000</p><p class=\"p entry cont\">        债权投资——利息调整   2,500,000</p><p class=\"p entry cont\">        债权投资减值准备     800,000</p></div>", "chars": 1538, "attach": 38}, {"a": 375, "b": 404, "ch": "金融资产减值（建议放弃）", "sec": "三、其他债权投资损失准备", "title": "① 计提 / ② 转回 / ③ 到期 / ④ 处置", "kind": "page", "id": 40, "paras": [{"k": "p", "t": "三. “其他债权投资”损失准备处理", "left": 0, "fc": 0}, {"k": "p", "t": "① 计提：", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "贷：其他综合收益—信用减值准备 【所有者权益类，非损益类，不影响账面价值】", "left": 0, "fc": 0}, {"k": "p", "t": "【注】该项减值准备在本期期末未达到第三阶段时，下期期初摊余成本为账面价值减去减值准备余额，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。", "left": 0, "fc": 0}, {"k": "p", "t": "② 转回：", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他综合收益—信用减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "✅ 说明：当信用风险改善，减值因素消失时，可将原计提的减值准备转回，但不通过利润表，而是冲减“其他综合收益”。", "left": 0, "fc": 0}, {"k": "p", "t": "③ 实际发生——到期时：", "left": 0, "fc": 0}, {"k": "p", "t": "第一步：调整账面价值至可收回的本金金额（此时即为公允价值）", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他债权投资—公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "贷：其他综合收益—其他债权投资公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "✅ 目的：将账面价值调至可收回本金（即公允价值），反映真实资产状况。", "left": 0, "fc": 0}, {"k": "p", "t": "情况一：实际减值 < 计提减值（部分恢复）", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他综合收益—信用减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：信用减值损失 【差额部分】", "left": 0, "fc": 0}, {"k": "p", "t": "✅ 说明：实际损失小于预期，差额部分计入当期损益，体现“少亏了”。", "left": 0, "fc": 0}, {"k": "p", "t": "情况二：实际减值 > 计提减值（额外损失）", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失 【差额部分】", "left": 0, "fc": 0}, {"k": "p", "t": "贷：其他综合收益—信用减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "✅ 说明：实际损失大于预期，需补提损失，从“其他综合收益”中转出。", "left": 0, "fc": 0}, {"k": "p", "t": "其他综合收益内部结转：", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他综合收益—信用减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "贷：其他综合收益—其他债权投资公允价值变动", "left": 0, "fc": 0}, {"k": "p", "t": "④ 处置时：", "left": 0, "fc": 0}, {"k": "p", "t": "不用调整公允价值，差额直接计入“投资收益”。剩余调整与③后三项一致。", "left": 0, "fc": 0}], "num": 35, "text": "三. “其他债权投资”损失准备处理\n① 计提：\n借：信用减值损失\n贷：其他综合收益—信用减值准备 【所有者权益类，非损益类，不影响账面价值】\n【注】该项减值准备在本期期末未达到第三阶段时，下期期初摊余成本为账面价值减去减值准备余额，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。\n② 转回：\n借：其他综合收益—信用减值准备\n贷：信用减值损失\n✅ 说明：当信用风险改善，减值因素消失时，可将原计提的减值准备转回，但不通过利润表，而是冲减“其他综合收益”。\n③ 实际发生——到期时：\n第一步：调整账面价值至可收回的本金金额（此时即为公允价值）\n借：其他债权投资—公允价值变动\n贷：其他综合收益—其他债权投资公允价值变动\n✅ 目的：将账面价值调至可收回本金（即公允价值），反映真实资产状况。\n情况一：实际减值 < 计提减值（部分恢复）\n借：其他综合收益—信用减值准备\n贷：信用减值损失 【差额部分】\n✅ 说明：实际损失小于预期，差额部分计入当期损益，体现“少亏了”。\n情况二：实际减值 > 计提减值（额外损失）\n借：信用减值损失 【差额部分】\n贷：其他综合收益—信用减值准备\n✅ 说明：实际损失大于预期，需补提损失，从“其他综合收益”中转出。\n其他综合收益内部结转：\n借：其他综合收益—信用减值准备\n贷：其他综合收益—其他债权投资公允价值变动\n④ 处置时：\n不用调整公允价值，差额直接计入“投资收益”。剩余调整与③后三项一致。", "html": "<p class=\"p h3\">三. “<a class=\"wl\" data-go=\"41\">其他债权投资</a>”损失准备处理</p><p class=\"p sub\">① 计提：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"38\">信用减值损失</a></p><p class=\"p entry credit\">贷：其他综合收益—信用减值准备 【所有者权益类，非损益类，不影响账面价值】</p></div><p class=\"p note\">【注】该项减值准备在本期期末未达到第三阶段时，下期期初摊余成本为账面价值减去减值准备余额，以此来计算实际利息。如果是下期是最后一期且确保利息金额会正常收回时，则不做此调整。</p><p class=\"p sub\">② 转回：</p><div class=\"entries\"><p class=\"p entry debit\">借：其他综合收益—信用减值准备</p><p class=\"p entry credit\">贷：信用减值损失</p></div><p class=\"p note\">✅ 说明：当信用风险改善，减值因素消失时，可将原计提的减值准备转回，但不通过利润表，而是冲减“其他综合收益”。</p><p class=\"p sub\">③ 实际发生——到期时：</p><p class=\"p\">第一步：调整账面价值至可收回的本金金额（此时即为公允价值）</p><div class=\"entries\"><p class=\"p entry debit\">借：其他债权投资—公允价值变动</p><p class=\"p entry credit\">贷：其他综合收益—其他债权投资公允价值变动</p></div><p class=\"p note\">✅ 目的：将账面价值调至可收回本金（即公允价值），反映真实资产状况。</p><p class=\"p\">情况一：实际减值 &lt; 计提减值（部分恢复）</p><div class=\"entries\"><p class=\"p entry debit\">借：其他综合收益—信用减值准备</p><p class=\"p entry credit\">贷：信用减值损失 【差额部分】</p></div><p class=\"p note\">✅ 说明：实际损失小于预期，差额部分计入当期损益，体现“少亏了”。</p><p class=\"p\">情况二：实际减值 &gt; 计提减值（额外损失）</p><div class=\"entries\"><p class=\"p entry debit\">借：信用减值损失 【差额部分】</p><p class=\"p entry credit\">贷：其他综合收益—信用减值准备</p></div><p class=\"p note\">✅ 说明：实际损失大于预期，需补提损失，从“其他综合收益”中转出。</p><p class=\"p\">其他综合收益内部结转：</p><div class=\"entries\"><p class=\"p entry debit\">借：其他综合收益—信用减值准备</p><p class=\"p entry credit\">贷：其他综合收益—其他债权投资公允价值变动</p></div><p class=\"p sub\">④ 处置时：</p><p class=\"p\">不用调整公允价值，差额直接计入“<a class=\"wl\" data-go=\"27\">投资收益</a>”。剩余调整与③后三项一致。</p>", "chars": 608, "demos": [41]}, {"a": 405, "b": 434, "ch": "金融资产减值（建议放弃）", "sec": "三、其他债权投资损失准备", "title": "【题目】其他债权投资重分类", "kind": "example", "id": 41, "paras": [{"k": "p", "t": "【题目】", "left": 0, "fc": 0}, {"k": "p", "t": "甲公司于2×16年9月15日，以公允价值500,000元购入一项债券投资，并按规定将其分类为“以公允价值计量且其变动计入其他综合收益的金融资产”（即：FVOCI 债券）。该债券的账面余额为500,000元。", "left": 0, "fc": 0}, {"k": "p", "t": "2×17年10月15日，甲公司变更了管理该债券投资的业务模式，使其不再符合“以公允价值计量且其变动计入其他综合收益”的条件。因此，甲公司于2×18年1月1日将该项金融资产重分类为“以摊余成本计量的金融资产”。", "left": 0, "fc": 0}, {"k": "p", "t": "相关数据如下：", "left": 0, "fc": 0}, {"k": "p", "t": "2×17年12月31日，确认减值准备6,000元；", "left": 0, "fc": 0}, {"k": "p", "t": "2×17年12月31日和2×18年1月1日，该债券的公允价值均为490,000元；", "left": 0, "fc": 0}, {"k": "p", "t": "假设不考虑所得税及其他相关税费。", "left": 0, "fc": 0}, {"k": "p", "t": "（1）2×16年9月15日：购入债券", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他债权投资——成本        500,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：银行存款                  500,000", "left": 0, "fc": 0}, {"k": "p", "t": "（2）2×17年12月31日：确认减值准备", "left": 0, "fc": 0}, {"k": "p", "t": "借：信用减值损失              6,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：其他债权投资减值准备    6,000", "left": 0, "fc": 0}, {"k": "p", "t": "（3）2×18年1月1日：金融资产重分类", "left": 0, "fc": 0}, {"k": "p", "t": "① 先结转“其他综合收益”", "left": 0, "fc": 0}, {"k": "p", "t": "假设在2×17年期间，该债券公允价值下降，已产生公允价值变动：", "left": 0, "fc": 0}, {"k": "p", "t": "初始成本 = 500,000", "left": 0, "fc": 0}, {"k": "p", "t": "2×17年12月31日公允价值 = 490,000", "left": 0, "fc": 0}, {"k": "p", "t": "公允价值变动 = 500,000 - 490,000 = 10,000元（下跌）", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他综合收益——其他债权投资公允价值变动   10,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：其他债权投资——公允价值变动               10,000", "left": 0, "fc": 0}, {"k": "p", "t": "② 重分类至“债权投资”\n重分类时，应以原账面价值（即：成本 - 减值准备）为基础，差额调整“利息调整”。", "left": 0, "fc": 0}, {"k": "p", "t": "原账面价值 = 500,000 - 6,000 = 494,000元", "left": 0, "fc": 0}, {"k": "p", "t": "但公允价值为490,000元 → 差额4,000元需调整", "left": 0, "fc": 0}, {"k": "p", "t": "借：债权投资——成本                500,000", "left": 0, "fc": 0}, {"k": "p", "t": "    债权投资——利息调整            6,000", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：其他债权投资——成本          500,000", "left": 0, "fc": 0}, {"k": "p", "t": "        其他债权投资——公允价值变动  10,000", "left": 0, "fc": 0}, {"k": "p", "t": "        其他债权投资减值准备        6,000", "left": 0, "fc": 0}, {"k": "p", "t": "        其他综合收益——其他债权投资公允价值变动  10,000", "left": 0, "fc": 0}], "num": null, "text": "【题目】\n甲公司于2×16年9月15日，以公允价值500,000元购入一项债券投资，并按规定将其分类为“以公允价值计量且其变动计入其他综合收益的金融资产”（即：FVOCI 债券）。该债券的账面余额为500,000元。\n2×17年10月15日，甲公司变更了管理该债券投资的业务模式，使其不再符合“以公允价值计量且其变动计入其他综合收益”的条件。因此，甲公司于2×18年1月1日将该项金融资产重分类为“以摊余成本计量的金融资产”。\n相关数据如下：\n2×17年12月31日，确认减值准备6,000元；\n2×17年12月31日和2×18年1月1日，该债券的公允价值均为490,000元；\n假设不考虑所得税及其他相关税费。\n（1）2×16年9月15日：购入债券\n借：其他债权投资——成本        500,000\n    贷：银行存款                  500,000\n（2）2×17年12月31日：确认减值准备\n借：信用减值损失              6,000\n    贷：其他债权投资减值准备    6,000\n（3）2×18年1月1日：金融资产重分类\n① 先结转“其他综合收益”\n假设在2×17年期间，该债券公允价值下降，已产生公允价值变动：\n初始成本 = 500,000\n2×17年12月31日公允价值 = 490,000\n公允价值变动 = 500,000 - 490,000 = 10,000元（下跌）\n借：其他综合收益——其他债权投资公允价值变动   10,000\n    贷：其他债权投资——公允价值变动               10,000\n② 重分类至“债权投资”\n重分类时，应以原账面价值（即：成本 - 减值准备）为基础，差额调整“利息调整”。\n原账面价值 = 500,000 - 6,000 = 494,000元\n但公允价值为490,000元 → 差额4,000元需调整\n借：债权投资——成本                500,000\n    债权投资——利息调整            6,000\n    贷：其他债权投资——成本          500,000\n        其他债权投资——公允价值变动  10,000\n        其他债权投资减值准备        6,000\n        其他综合收益——其他债权投资公允价值变动  10,000", "html": "<p class=\"p\">【题目】</p><p class=\"p\">甲公司于2×16年9月15日，以公允价值500,000元购入一项债券投资，并按规定将其分类为“以公允价值计量且其变动计入<a class=\"wl\" data-go=\"40\">其他综合收益</a>的金融资产”（即：FVOCI 债券）。该债券的账面余额为500,000元。</p><p class=\"p\">2×17年10月15日，甲公司变更了管理该债券投资的业务模式，使其不再符合“以公允价值计量且其变动计入其他综合收益”的条件。因此，甲公司于2×18年1月1日将该项金融资产重分类为“以摊余成本计量的金融资产”。</p><p class=\"p\">相关数据如下：</p><p class=\"p\">2×17年12月31日，确认减值准备6,000元；</p><p class=\"p\">2×17年12月31日和2×18年1月1日，该债券的公允价值均为490,000元；</p><p class=\"p\">假设不考虑所得税及其他相关税费。</p><p class=\"p sub\">（1）2×16年9月15日：购入债券</p><div class=\"entries\"><p class=\"p entry debit\">借：其他债权投资——成本        500,000</p><p class=\"p entry credit\">    贷：银行存款                  500,000</p></div><p class=\"p sub\">（2）2×17年12月31日：确认减值准备</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"38\">信用减值损失</a>              6,000</p><p class=\"p entry credit\">    贷：其他<a class=\"wl\" data-go=\"38\">债权投资减值准备</a>    6,000</p></div><p class=\"p sub\">（3）2×18年1月1日：金融资产重分类</p><p class=\"p sub\">① 先结转“其他综合收益”</p><p class=\"p\">假设在2×17年期间，该债券公允价值下降，已产生公允价值变动：</p><p class=\"p\">初始成本 = 500,000</p><p class=\"p\">2×17年12月31日公允价值 = 490,000</p><p class=\"p\">公允价值变动 = 500,000 - 490,000 = 10,000元（下跌）</p><div class=\"entries\"><p class=\"p entry debit\">借：其他综合收益——其他债权投资公允价值变动   10,000</p><p class=\"p entry credit\">    贷：其他债权投资——公允价值变动               10,000</p></div><p class=\"p sub\">② 重分类至“<a class=\"wl\" data-go=\"38\">债权投资</a>”<br>重分类时，应以原账面价值（即：成本 - 减值准备）为基础，差额调整“利息调整”。</p><p class=\"p\">原账面价值 = 500,000 - 6,000 = 494,000元</p><p class=\"p\">但公允价值为490,000元 → 差额4,000元需调整</p><div class=\"entries\"><p class=\"p entry debit\">借：债权投资——成本                500,000</p><p class=\"p entry cont\">    债权投资——利息调整            6,000</p><p class=\"p entry credit\">    贷：其他债权投资——成本          500,000</p><p class=\"p entry cont\">        其他债权投资——公允价值变动  10,000</p><p class=\"p entry cont\">        其他债权投资减值准备        6,000</p><p class=\"p entry cont\">        其他综合收益——其他债权投资公允价值变动  10,000</p></div>", "chars": 976, "attach": 40}, {"a": 437, "b": 438, "ch": "固定资产", "sec": "一.固定资产清理", "title": "一、将固定资产账面价值转入“固定资产清理”", "kind": "page", "id": 42, "paras": [{"k": "p", "t": "借：固定资产清理\n　　累计折旧\n　　固定资产减值准备（如有）\n　　贷：固定资产", "left": 0, "fc": 0}], "num": 36, "text": "借：固定资产清理\n　　累计折旧\n　　固定资产减值准备（如有）\n　　贷：固定资产", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：固定资产清理<br>　　累计折旧<br>　　固定资产减值准备（如有）<br>　　贷：固定资产</p></div>", "chars": 36}, {"a": 439, "b": 440, "ch": "固定资产", "sec": "一.固定资产清理", "title": "二、取得残料收入、赔偿、变价收入或处置价款", "kind": "page", "id": 43, "paras": [{"k": "p", "t": "二、取得残料收入、责任人赔偿、变价收入或处置价款", "left": 0, "fc": 0}, {"k": "p", "t": "借：原材料（残料入库）\n　　其他应收款（责任人赔偿）\n　　银行存款（出售价款）\n　　贷：固定资产清理", "left": 0, "fc": 0}], "num": 37, "text": "二、取得残料收入、责任人赔偿、变价收入或处置价款\n借：原材料（残料入库）\n　　其他应收款（责任人赔偿）\n　　银行存款（出售价款）\n　　贷：固定资产清理", "html": "<p class=\"p h3\">二、取得残料收入、责任人赔偿、变价收入或处置价款</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">原材料</a>（残料入库）<br>　　其他应收款（责任人赔偿）<br>　　银行存款（出售价款）<br>　　贷：<a class=\"wl\" data-go=\"42\">固定资产清理</a></p></div>", "chars": 71}, {"a": 441, "b": 442, "ch": "固定资产", "sec": "一.固定资产清理", "title": "三、发生清理费用", "kind": "page", "id": 44, "paras": [{"k": "p", "t": "借：固定资产清理\n　　贷：银行存款 / 应付职工薪酬 等", "left": 0, "fc": 0}], "num": 38, "text": "借：固定资产清理\n　　贷：银行存款 / 应付职工薪酬 等", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"42\">固定资产清理</a><br>　　贷：银行存款 / <a class=\"wl\" data-go=\"54\">应付职工薪酬</a> 等</p></div>", "chars": 27}, {"a": 443, "b": 448, "ch": "固定资产", "sec": "一.固定资产清理", "title": "四、结转清理净损益", "kind": "page", "id": 45, "paras": [{"k": "p", "t": "（1）正常出售、转让（经营性处置）", "left": 0, "fc": 0}, {"k": "p", "t": "若清理后为净收益（贷方余额）：\n借：固定资产清理\n　　贷：资产处置损益", "left": 0, "fc": 0}, {"k": "p", "t": "若清理后为净损失（借方余额）：\n借：资产处置损益\n　　贷：固定资产清理", "left": 0, "fc": 0}, {"k": "p", "t": "（2）报废、毁损（非经营性处置）", "left": 0, "fc": 0}, {"k": "p", "t": "若清理后为净损失（借方余额）：\n借：营业外支出\n　　贷：固定资产清理", "left": 0, "fc": 0}], "num": 39, "text": "（1）正常出售、转让（经营性处置）\n若清理后为净收益（贷方余额）：\n借：固定资产清理\n　　贷：资产处置损益\n若清理后为净损失（借方余额）：\n借：资产处置损益\n　　贷：固定资产清理\n（2）报废、毁损（非经营性处置）\n若清理后为净损失（借方余额）：\n借：营业外支出\n　　贷：固定资产清理", "html": "<p class=\"p sub\">（1）正常出售、转让（经营性处置）</p><div class=\"entries\"><p class=\"p entry both\">若清理后为净收益（贷方余额）：<br>借：<a class=\"wl\" data-go=\"42\">固定资产清理</a><br>　　贷：资产处置损益</p><p class=\"p entry both\">若清理后为净损失（借方余额）：<br>借：资产处置损益<br>　　贷：固定资产清理</p></div><p class=\"p sub\">（2）报废、毁损（非经营性处置）</p><div class=\"entries\"><p class=\"p entry both\">若清理后为净损失（借方余额）：<br>借：营业外支出<br>　　贷：固定资产清理</p></div>", "chars": 131, "demos": [46]}, {"a": 449, "b": 462, "ch": "固定资产", "sec": "一.固定资产清理", "title": "【例题】设备出售清理全过程", "kind": "example", "id": 46, "paras": [{"k": "p", "t": "【例题】\n甲公司有一台生产设备，原值为 120000 元，已计提累计折旧 85000 元，未计提减值准备。2025 年 3 月，因技术更新，公司决定将该设备出售。相关业务如下：\n（1）3 月 5 日，将设备转入清理；\n（2）3 月 8 日，以银行存款支付拆卸及运输费共计 1200 元；\n（3）3 月 12 日，与乙公司签订协议，以 40000 元（含税）价格出售该设备，款项已收存银行；\n（4）甲公司为一般纳税人，该设备购于 2018 年，适用增值税简易计税办法，按 3% 征收率减按 2% 征收。第一步：将固定资产转入清理第第一步：将固定资产转入清理（3月5日）", "left": 0, "fc": 0}, {"k": "p", "t": "设备账面价值 = 原值 – 累计折旧 = 120,000 – 85,000 = 35,000 元", "left": 0, "fc": 0}, {"k": "p", "t": "会计分录：\n借：固定资产清理35,000", "left": 0, "fc": 0}, {"k": "p", "t": "累计折旧85,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：固定资产120,000", "left": 0, "fc": 0}, {"k": "p", "t": "第二步：支付清理费用（3月8日）", "left": 0, "fc": 0}, {"k": "p", "t": "支付拆卸及运输费 1200 元，属于清理过程中的必要支出，应计入“固定资产清理”科目借方。", "left": 0, "fc": 0}, {"k": "p", "t": "会计分录如下：\n借：固定资产清理1200\n　　贷：银行存款1200", "left": 0, "fc": 0}, {"k": "p", "t": "此时，“固定资产清理”科目借方余额为 35000 加 1200，等于 36200 元。", "left": 0, "fc": 0}, {"k": "p", "t": "第三步：收到出售价款并确认增值税（3月12日）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款40000\n　　贷：固定资产清理39223", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——简易计税777", "left": 0, "fc": 0}, {"k": "p", "t": "第四步：结转清理净收益", "left": 0, "fc": 0}, {"k": "p", "t": "借：固定资产清理3023\n　　贷：资产处置损益3023", "left": 0, "fc": 0}], "num": null, "text": "【例题】\n甲公司有一台生产设备，原值为 120000 元，已计提累计折旧 85000 元，未计提减值准备。2025 年 3 月，因技术更新，公司决定将该设备出售。相关业务如下：\n（1）3 月 5 日，将设备转入清理；\n（2）3 月 8 日，以银行存款支付拆卸及运输费共计 1200 元；\n（3）3 月 12 日，与乙公司签订协议，以 40000 元（含税）价格出售该设备，款项已收存银行；\n（4）甲公司为一般纳税人，该设备购于 2018 年，适用增值税简易计税办法，按 3% 征收率减按 2% 征收。第一步：将固定资产转入清理第第一步：将固定资产转入清理（3月5日）\n设备账面价值 = 原值 – 累计折旧 = 120,000 – 85,000 = 35,000 元\n会计分录：\n借：固定资产清理35,000\n累计折旧85,000\n贷：固定资产120,000\n第二步：支付清理费用（3月8日）\n支付拆卸及运输费 1200 元，属于清理过程中的必要支出，应计入“固定资产清理”科目借方。\n会计分录如下：\n借：固定资产清理1200\n　　贷：银行存款1200\n此时，“固定资产清理”科目借方余额为 35000 加 1200，等于 36200 元。\n第三步：收到出售价款并确认增值税（3月12日）\n借：银行存款40000\n　　贷：固定资产清理39223\n应交税费——简易计税777\n第四步：结转清理净收益\n借：固定资产清理3023\n　　贷：资产处置损益3023", "html": "<p class=\"p\">【例题】<br>甲公司有一台生产设备，原值为 120000 元，已计提累计折旧 85000 元，未计提减值准备。2025 年 3 月，因技术更新，公司决定将该设备出售。相关业务如下：<br>（1）3 月 5 日，将设备转入清理；<br>（2）3 月 8 日，以银行存款支付拆卸及运输费共计 1200 元；<br>（3）3 月 12 日，与乙公司签订协议，以 40000 元（含税）价格出售该设备，款项已收存银行；<br>（4）甲公司为一般纳税人，该设备购于 2018 年，适用增值税简易计税办法，按 3% 征收率减按 2% 征收。第一步：将固定资产转入清理第第一步：将固定资产转入清理（3月5日）</p><p class=\"p\">设备账面价值 = 原值 – 累计折旧 = 120,000 – 85,000 = 35,000 元</p><p class=\"p\">会计分录：<br>借：<a class=\"wl\" data-go=\"42\">固定资产清理</a>35,000</p><p class=\"p\">累计折旧85,000</p><div class=\"entries\"><p class=\"p entry credit\">贷：固定资产120,000</p></div><p class=\"p\">第二步：支付清理费用（3月8日）</p><p class=\"p\">支付拆卸及运输费 1200 元，属于清理过程中的必要支出，应计入“固定资产清理”科目借方。</p><div class=\"entries\"><p class=\"p entry both\">会计分录如下：<br>借：固定资产清理1200<br>　　贷：银行存款1200</p></div><p class=\"p\">此时，“固定资产清理”科目借方余额为 35000 加 1200，等于 36200 元。</p><p class=\"p\">第三步：收到出售价款并确认增值税（3月12日）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款40000<br>　　贷：固定资产清理39223</p></div><p class=\"p\">应交税费——简易计税777</p><p class=\"p\">第四步：结转清理净收益</p><div class=\"entries\"><p class=\"p entry debit\">借：固定资产清理3023<br>　　贷：<a class=\"wl\" data-go=\"45\">资产处置损益</a>3023</p></div>", "chars": 602, "attach": 45}, {"a": 465, "b": 469, "ch": "固定资产", "sec": "二、固定资产清查", "title": "一、固定资产盘盈", "kind": "page", "id": 47, "paras": [{"k": "p", "t": "一.固定资产盘盈", "left": 0, "fc": 0}, {"k": "p", "t": "（1）批准前", "left": 0, "fc": 0}, {"k": "p", "t": "借：固定资产（重置成本）\n　　贷：以前年度损益调整（2）批准后", "left": 0, "fc": 0}, {"k": "p", "t": "（2）批准后", "left": 0, "fc": 0}, {"k": "p", "t": "借：以前年度损益调整\n　　贷：应交税费——应交所得税\n　　　　盈余公积\n　　　　利润分配——未分配利润", "left": 0, "fc": 0}], "num": 40, "text": "一.固定资产盘盈\n（1）批准前\n借：固定资产（重置成本）\n　　贷：以前年度损益调整（2）批准后\n（2）批准后\n借：以前年度损益调整\n　　贷：应交税费——应交所得税\n　　　　盈余公积\n　　　　利润分配——未分配利润", "html": "<p class=\"p h3\">一.固定资产盘盈</p><p class=\"p sub\">（1）批准前</p><div class=\"entries\"><p class=\"p entry debit\">借：固定资产（重置成本）<br>　　贷：以前年度损益调整（2）批准后</p></div><p class=\"p sub\">（2）批准后</p><div class=\"entries\"><p class=\"p entry debit\">借：以前年度损益调整<br>　　贷：应交税费——应交所得税<br>　　　　<a class=\"wl\" data-go=\"66\">盈余公积</a><br>　　　　<a class=\"wl\" data-go=\"66\">利润分配</a>——未分配利润</p></div>", "chars": 98}, {"a": 470, "b": 474, "ch": "固定资产", "sec": "二、固定资产清查", "title": "二、固定资产盘亏", "kind": "page", "id": 48, "paras": [{"k": "p", "t": "（1）批准前", "left": 0, "fc": 0}, {"k": "p", "t": "借：待处理财产损溢\n　　累计折旧\n　　固定资产减值准备（如有）\n　　贷：固定资产", "left": 0, "fc": 0}, {"k": "p", "t": "（2）批准后", "left": 0, "fc": 0}, {"k": "p", "t": "借：其他应收款（可收回的赔偿款）\n　　营业外支出\n　　贷：待处理财产损溢", "left": 0, "fc": 0}], "num": 41, "text": "（1）批准前\n借：待处理财产损溢\n　　累计折旧\n　　固定资产减值准备（如有）\n　　贷：固定资产\n（2）批准后\n借：其他应收款（可收回的赔偿款）\n　　营业外支出\n　　贷：待处理财产损溢", "html": "<p class=\"p sub\">（1）批准前</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"17\">待处理财产损溢</a><br>　　累计折旧<br>　　固定资产减值准备（如有）<br>　　贷：固定资产</p></div><p class=\"p sub\">（2）批准后</p><div class=\"entries\"><p class=\"p entry debit\">借：其他应收款（可收回的赔偿款）<br>　　<a class=\"wl\" data-go=\"45\">营业外支出</a><br>　　贷：待处理财产损溢</p></div>", "chars": 83, "demos": [49]}, {"a": 475, "b": 483, "ch": "固定资产", "sec": "二、固定资产清查", "title": "【例6-30】电机盘亏", "kind": "example", "id": 49, "paras": [{"k": "p", "t": "【例6-30】华联实业股份有限公司在固定资产的定期清查中，发现少了一台电机。该电机账面原价4600元，已提折旧1900元。", "left": 0, "fc": 0}, {"k": "p", "t": "（1）发现盘亏时的会计分录", "left": 0, "fc": 0}, {"k": "p", "t": "借：待处理财产损溢——待处理固定资产损溢 2700", "left": 0, "fc": 0}, {"k": "p", "t": "贷：固定资产 4600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：累计折旧 1900", "left": 0, "fc": 0}, {"k": "p", "t": "2）查明原因后的会计分录", "left": 0, "fc": 0}, {"k": "p", "t": "假设经批准，该盘亏电机作为非常损失处理：", "left": 0, "fc": 0}, {"k": "p", "t": "借：营业外支出——非常损失 2700", "left": 0, "fc": 0}, {"k": "p", "t": "贷：待处理财产损溢——待处理固定资产损溢 2700", "left": 0, "fc": 0}], "num": null, "text": "【例6-30】华联实业股份有限公司在固定资产的定期清查中，发现少了一台电机。该电机账面原价4600元，已提折旧1900元。\n（1）发现盘亏时的会计分录\n借：待处理财产损溢——待处理固定资产损溢 2700\n贷：固定资产 4600\n贷：累计折旧 1900\n2）查明原因后的会计分录\n假设经批准，该盘亏电机作为非常损失处理：\n借：营业外支出——非常损失 2700\n贷：待处理财产损溢——待处理固定资产损溢 2700", "html": "<p class=\"p\">【例6-30】华联实业股份有限公司在固定资产的定期清查中，发现少了一台电机。该电机账面原价4600元，已提折旧1900元。</p><p class=\"p sub\">（1）发现盘亏时的会计分录</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"17\">待处理财产损溢</a>——待处理固定资产损溢 2700</p><p class=\"p entry credit\">贷：固定资产 4600</p><p class=\"p entry credit\">贷：累计折旧 1900</p></div><p class=\"p\">2）查明原因后的会计分录</p><p class=\"p\">假设经批准，该盘亏电机作为非常损失处理：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"45\">营业外支出</a>——非常损失 2700</p><p class=\"p entry credit\">贷：待处理财产损溢——待处理固定资产损溢 2700</p></div>", "chars": 196, "attach": 48}, {"a": 486, "b": 496, "ch": "负债", "sec": "一职工薪酬", "title": "（1）确认职工薪酬", "kind": "page", "id": 50, "paras": [{"k": "p", "t": "一、货币性职工薪酬", "left": 0, "fc": 0}, {"k": "p", "t": "（1）确认职工薪酬", "left": 0, "fc": 0}, {"k": "p", "t": "根据职工提供服务的受益对象，分别计入相关成本或费用：", "left": 0, "fc": 0}, {"k": "p", "t": "借：生产成本【车间工人】", "left": 0, "fc": 0}, {"k": "p", "t": "制造费用【车间管理人员】", "left": 0, "fc": 0}, {"k": "p", "t": "管理费用【行政管理人员】", "left": 0, "fc": 0}, {"k": "p", "t": "销售费用【销售人员】", "left": 0, "fc": 0}, {"k": "p", "t": "在建工程【建造工人（符合资本化条件）】", "left": 0, "fc": 0}, {"k": "p", "t": "研发支出—费用化支出【研发人员（不符合资本化条件）】", "left": 0, "fc": 0}, {"k": "p", "t": "研发支出—资本化支出【研发人员（符合资本化条件）】", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应付职工薪酬—工资\n　　　应付职工薪酬—医疗保险费等", "left": 0, "fc": 0}], "num": 42, "text": "一、货币性职工薪酬\n（1）确认职工薪酬\n根据职工提供服务的受益对象，分别计入相关成本或费用：\n借：生产成本【车间工人】\n制造费用【车间管理人员】\n管理费用【行政管理人员】\n销售费用【销售人员】\n在建工程【建造工人（符合资本化条件）】\n研发支出—费用化支出【研发人员（不符合资本化条件）】\n研发支出—资本化支出【研发人员（符合资本化条件）】\n贷：应付职工薪酬—工资\n　　　应付职工薪酬—医疗保险费等", "html": "<p class=\"p h3\">一、货币性职工薪酬</p><p class=\"p sub\">（1）确认职工薪酬</p><p class=\"p\">根据职工提供服务的受益对象，分别计入相关成本或费用：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">生产成本</a>【车间工人】</p></div><p class=\"p\">制造费用【车间管理人员】</p><p class=\"p\"><a class=\"wl\" data-go=\"15\">管理费用</a>【行政管理人员】</p><p class=\"p\"><a class=\"wl\" data-go=\"60\">销售费用</a>【销售人员】</p><p class=\"p\">在建工程【建造工人（符合资本化条件）】</p><p class=\"p\">研发支出—费用化支出【研发人员（不符合资本化条件）】</p><p class=\"p\">研发支出—资本化支出【研发人员（符合资本化条件）】</p><div class=\"entries\"><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"54\">应付职工薪酬</a>—工资<br>　　　应付职工薪酬—医疗保险费等</p></div>", "chars": 187}, {"a": 497, "b": 498, "ch": "负债", "sec": "一职工薪酬", "title": "（2）实际发放", "kind": "page", "id": 51, "paras": [{"k": "p", "t": "借：应付职工薪酬—工资\n　　应付职工薪酬—医疗保险费等\n　　贷：银行存款", "left": 0, "fc": 0}], "num": 43, "text": "借：应付职工薪酬—工资\n　　应付职工薪酬—医疗保险费等\n　　贷：银行存款", "html": "<div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"54\">应付职工薪酬</a>—工资<br>　　应付职工薪酬—医疗保险费等<br>　　贷：银行存款</p></div>", "chars": 34}, {"a": 499, "b": 502, "ch": "负债", "sec": "一职工薪酬", "title": "（1）自产产品发放给职工（视同销售）", "kind": "page", "id": 52, "paras": [{"k": "p", "t": "二、非货币性福利", "left": 0, "fc": 0}, {"k": "p", "t": "（1）自产产品发放给职工（视同销售）", "left": 0, "fc": 0}, {"k": "p", "t": "借：应付职工薪酬\n　　贷：主营业务收入\n　　　　应交税费—应交增值税（销项税额）\n借：主营业务成本\n　　贷：库存商品", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n按公允价值确认收入，同时结转成本，视同正常销售处理。", "left": 0, "fc": 0}], "num": 44, "text": "二、非货币性福利\n（1）自产产品发放给职工（视同销售）\n借：应付职工薪酬\n　　贷：主营业务收入\n　　　　应交税费—应交增值税（销项税额）\n借：主营业务成本\n　　贷：库存商品\n🔹 说明：\n按公允价值确认收入，同时结转成本，视同正常销售处理。", "html": "<p class=\"p h3\">二、非货币性福利</p><p class=\"p sub\">（1）自产产品发放给职工（视同销售）</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"54\">应付职工薪酬</a><br>　　贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a><br>　　　　应交税费—应交增值税（销项税额）<br>借：<a class=\"wl\" data-go=\"57\">主营业务成本</a><br>　　贷：<a class=\"wl\" data-go=\"57\">库存商品</a></p></div><p class=\"p note\">🔹 说明：<br>按公允价值确认收入，同时结转成本，视同正常销售处理。</p>", "chars": 111}, {"a": 504, "b": 506, "ch": "负债", "sec": "一职工薪酬", "title": "（2）外购商品发放给职工", "kind": "page", "id": 53, "paras": [{"k": "p", "t": "（2）外购商品发放给职工（不视同处置，进项税额可抵扣）", "left": 0, "fc": 0}, {"k": "p", "t": "借：应付职工薪酬\n　　贷：库存商品\n　　　　应交税费—应交增值税（进项税额转出）", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n外购商品用于职工福利，其进项税额不得抵扣，需做“进项税额转出”。", "left": 0, "fc": 0}], "num": 45, "text": "（2）外购商品发放给职工（不视同处置，进项税额可抵扣）\n借：应付职工薪酬\n　　贷：库存商品\n　　　　应交税费—应交增值税（进项税额转出）\n🔹 说明：\n外购商品用于职工福利，其进项税额不得抵扣，需做“进项税额转出”。", "html": "<p class=\"p sub\">（2）外购商品发放给职工（不视同处置，进项税额可抵扣）</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"54\">应付职工薪酬</a><br>　　贷：<a class=\"wl\" data-go=\"57\">库存商品</a><br>　　　　应交税费—应交增值税（进项税额转出）</p></div><p class=\"p note\">🔹 说明：<br>外购商品用于职工福利，其进项税额不得抵扣，需做“进项税额转出”。</p>", "chars": 102}, {"a": 508, "b": 520, "ch": "负债", "sec": "一职工薪酬", "title": "（3）提供住房", "kind": "page", "id": 54, "paras": [{"k": "p", "t": "① 购入住房时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：固定资产\n　　贷：银行存款等", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n企业购买住房用于职工福利，先作为固定资产入账。", "left": 0, "fc": 0}, {"k": "p", "t": "② 出售住房时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款\n　　贷：长期待摊费用（差额）\n　　　　固定资产", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n若出售住房，按售价与账面净值差额确认“长期待摊费用”，分期摊销。", "left": 0, "fc": 0}, {"k": "p", "t": "③ 每期期末，摊销长期待摊费用时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：生产成本 / 管理费用等\n　　贷：应付职工薪酬—非货币性福利\n　　　　应付职工薪酬—非货币性福利\n　　　　贷：长期待摊费用", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n将住房成本分摊至各期间，计入相应成本费用。", "left": 0, "fc": 0}, {"k": "p", "t": "④ 若无合同规定服务年限，则一次性确认：", "left": 0, "fc": 0}, {"k": "p", "t": "借：管理费用\n　　贷：应付职工薪酬—非货币性福利\n　　　　银行存款\n　　　　固定资产", "left": 0, "fc": 0}, {"k": "p", "t": "🔹 说明：\n无明确服务期限时，视为一次性支出，直接冲减资产并确认费用。", "left": 0, "fc": 0}], "num": 46, "text": "① 购入住房时：\n借：固定资产\n　　贷：银行存款等\n🔹 说明：\n企业购买住房用于职工福利，先作为固定资产入账。\n② 出售住房时：\n借：银行存款\n　　贷：长期待摊费用（差额）\n　　　　固定资产\n🔹 说明：\n若出售住房，按售价与账面净值差额确认“长期待摊费用”，分期摊销。\n③ 每期期末，摊销长期待摊费用时：\n借：生产成本 / 管理费用等\n　　贷：应付职工薪酬—非货币性福利\n　　　　应付职工薪酬—非货币性福利\n　　　　贷：长期待摊费用\n🔹 说明：\n将住房成本分摊至各期间，计入相应成本费用。\n④ 若无合同规定服务年限，则一次性确认：\n借：管理费用\n　　贷：应付职工薪酬—非货币性福利\n　　　　银行存款\n　　　　固定资产\n🔹 说明：\n无明确服务期限时，视为一次性支出，直接冲减资产并确认费用。", "html": "<p class=\"p sub\">① 购入住房时：</p><div class=\"entries\"><p class=\"p entry debit\">借：固定资产<br>　　贷：银行存款等</p></div><p class=\"p note\">🔹 说明：<br>企业购买住房用于职工福利，先作为固定资产入账。</p><p class=\"p sub\">② 出售住房时：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款<br>　　贷：长期待摊费用（差额）<br>　　　　固定资产</p></div><p class=\"p note\">🔹 说明：<br>若出售住房，按售价与账面净值差额确认“长期待摊费用”，分期摊销。</p><p class=\"p sub\">③ 每期期末，摊销长期待摊费用时：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"11\">生产成本</a> / 管理费用等<br>　　贷：应付职工薪酬—非货币性福利<br>　　　　应付职工薪酬—非货币性福利<br>　　　　贷：长期待摊费用</p></div><p class=\"p note\">🔹 说明：<br>将住房成本分摊至各期间，计入相应成本费用。</p><p class=\"p sub\">④ 若无合同规定服务年限，则一次性确认：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"15\">管理费用</a><br>　　贷：应付职工薪酬—非货币性福利<br>　　　　银行存款<br>　　　　固定资产</p></div><p class=\"p note\">🔹 说明：<br>无明确服务期限时，视为一次性支出，直接冲减资产并确认费用。</p>", "chars": 320}, {"a": 522, "b": 527, "ch": "负债", "sec": "一职工薪酬", "title": "三、其他长期职工福利", "kind": "page", "id": 55, "paras": [{"k": "p", "t": "包括：", "left": 0, "fc": 0}, {"k": "p", "t": "长期带薪缺勤", "left": 0, "fc": 0}, {"k": "p", "t": "长期残疾福利", "left": 0, "fc": 0}, {"k": "p", "t": "长期利润分享计划等", "left": 0, "fc": 0}, {"k": "p", "t": "这类福利通常需要在职工提供服务期间进行确认，并根据未来义务的现值进行计量。", "left": 0, "fc": 0}], "num": 47, "text": "包括：\n长期带薪缺勤\n长期残疾福利\n长期利润分享计划等\n这类福利通常需要在职工提供服务期间进行确认，并根据未来义务的现值进行计量。", "html": "<p class=\"p\">包括：</p><p class=\"p\">长期带薪缺勤</p><p class=\"p\">长期残疾福利</p><p class=\"p\">长期利润分享计划等</p><p class=\"p\">这类福利通常需要在职工提供服务期间进行确认，并根据未来义务的现值进行计量。</p>", "chars": 61, "demos": [56]}, {"a": 528, "b": 541, "ch": "负债", "sec": "一职工薪酬", "title": "题目回顾：自产运动服发放福利", "kind": "example", "id": 56, "paras": [{"k": "p", "t": "题目回顾", "left": 0, "fc": 0}, {"k": "p", "t": "甲公司生产服装，共有职工80人。2×24年2月，甲公司决定以自产的一批运动服作为福利发放给全体职工。该批服装的生产成本为每套1 500元，市场售价为每套2 500元（不含增值税）。甲公司适用的增值税税率为13%。甲公司直接参加生产的职工有50人、车间管理人员有10人，其余15人为管理人员。", "left": 0, "fc": 0}, {"k": "p", "t": "1. 计算总成本和总市场价值", "left": 0, "fc": 0}, {"k": "p", "t": "总成本：  元", "left": 0, "fc": 0}, {"k": "p", "t": "总市场价值：  元", "left": 0, "fc": 0}, {"k": "p", "t": "2. 计算增值税销项税额", "left": 0, "fc": 0}, {"k": "p", "t": "增值税销项税额：  元", "left": 0, "fc": 0}, {"k": "p", "t": "3. 编制会计分录", "left": 0, "fc": 0}, {"k": "p", "t": "（1）确认非货币性福利", "left": 0, "fc": 0}, {"k": "p", "t": "借：生产成本（直接生产人员） \n制造费用（车间管理人员） \n管理费用（管理人员） \n贷：应付职工薪酬——非货币性福利 ", "left": 0, "fc": 0}, {"k": "p", "t": "（2）发放非货币性福利", "left": 0, "fc": 0}, {"k": "p", "t": "借：应付职工薪酬——非货币性福利 \n贷：主营业务收入 \n应交税费——应交增值税（销项税额） \n库存商品 ", "left": 0, "fc": 0}, {"k": "p", "t": "（3）结转销售成本", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本 \n贷：库存商品 ", "left": 0, "fc": 0}], "num": null, "text": "题目回顾\n甲公司生产服装，共有职工80人。2×24年2月，甲公司决定以自产的一批运动服作为福利发放给全体职工。该批服装的生产成本为每套1 500元，市场售价为每套2 500元（不含增值税）。甲公司适用的增值税税率为13%。甲公司直接参加生产的职工有50人、车间管理人员有10人，其余15人为管理人员。\n1. 计算总成本和总市场价值\n总成本：  元\n总市场价值：  元\n2. 计算增值税销项税额\n增值税销项税额：  元\n3. 编制会计分录\n（1）确认非货币性福利\n借：生产成本（直接生产人员） \n制造费用（车间管理人员） \n管理费用（管理人员） \n贷：应付职工薪酬——非货币性福利 \n（2）发放非货币性福利\n借：应付职工薪酬——非货币性福利 \n贷：主营业务收入 \n应交税费——应交增值税（销项税额） \n库存商品 \n（3）结转销售成本\n借：主营业务成本 \n贷：库存商品 ", "html": "<p class=\"p\">题目回顾</p><p class=\"p\">甲公司生产服装，共有职工80人。2×24年2月，甲公司决定以自产的一批运动服作为福利发放给全体职工。该批服装的<a class=\"wl\" data-go=\"11\">生产成本</a>为每套1 500元，市场售价为每套2 500元（不含增值税）。甲公司适用的增值税税率为13%。甲公司直接参加生产的职工有50人、车间管理人员有10人，其余15人为管理人员。</p><p class=\"p\">1. 计算总成本和总市场价值</p><p class=\"p\">总成本：  元</p><p class=\"p\">总市场价值：  元</p><p class=\"p\">2. 计算增值税销项税额</p><p class=\"p\">增值税销项税额：  元</p><p class=\"p\">3. 编制会计分录</p><p class=\"p sub\">（1）确认非货币性福利</p><div class=\"entries\"><p class=\"p entry debit\">借：生产成本（直接生产人员） <br>制造费用（车间管理人员） <br><a class=\"wl\" data-go=\"15\">管理费用</a>（管理人员） <br>贷：<a class=\"wl\" data-go=\"54\">应付职工薪酬</a>——非货币性福利 </p></div><p class=\"p sub\">（2）发放非货币性福利</p><div class=\"entries\"><p class=\"p entry debit\">借：应付职工薪酬——非货币性福利 <br>贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a> <br>应交税费——应交增值税（销项税额） <br><a class=\"wl\" data-go=\"57\">库存商品</a> </p></div><p class=\"p sub\">（3）结转销售成本</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a> <br>贷：库存商品 </p></div>", "chars": 363, "attach": 55}, {"a": 544, "b": 548, "ch": "收入和利润", "sec": "一附有销售退回条款的销售", "title": "发出商品 / 重新评估 / 退货期满", "kind": "page", "id": 57, "paras": [{"k": "p", "t": "发出商品时", "left": 0, "fc": 0}, {"k": "p", "t": "发出时：\n借：应收账款等\n-贷：主营业务收入【估计不会退的部分】、\n预计负债 【估计会退的部分】\n应交税费-应交增值税 (销项税额)\n借：主营业务成本 【估计不会退的部分】\n一应收退货成本 【估计会退的部分】\n-贷：库存商品", "left": 0, "fc": 0}, {"k": "p", "t": "重新评估：\n借：预计负债\n-贷：主营业务收入【可能反向】\n借：主营业务成本 【可能反向】\n-贷：应收退货成本", "left": 0, "fc": 0}, {"k": "p", "t": "退货期满：\n借：应交税费-应交增值税 (销项税额)\n预计负债【全部冲销】\n贷：银行存款【实际支付的退货款】\n主营业务收入【倒挤，可能借方】\n借：库存商品【实际收到的货】\n主营业务成本【倒挤，可能贷方】", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应收退货成本【全部冲销】", "left": 6.0, "fc": 2.0}], "num": 48, "text": "发出商品时\n发出时：\n借：应收账款等\n-贷：主营业务收入【估计不会退的部分】、\n预计负债 【估计会退的部分】\n应交税费-应交增值税 (销项税额)\n借：主营业务成本 【估计不会退的部分】\n一应收退货成本 【估计会退的部分】\n-贷：库存商品\n重新评估：\n借：预计负债\n-贷：主营业务收入【可能反向】\n借：主营业务成本 【可能反向】\n-贷：应收退货成本\n退货期满：\n借：应交税费-应交增值税 (销项税额)\n预计负债【全部冲销】\n贷：银行存款【实际支付的退货款】\n主营业务收入【倒挤，可能借方】\n借：库存商品【实际收到的货】\n主营业务成本【倒挤，可能贷方】\n贷：应收退货成本【全部冲销】", "html": "<p class=\"p\">发出商品时</p><div class=\"entries\"><p class=\"p entry both\">发出时：<br>借：<a class=\"wl\" data-go=\"29\">应收账款</a>等<br>-贷：主营业务收入【估计不会退的部分】、<br>预计负债 【估计会退的部分】<br>应交税费-应交增值税 (销项税额)<br>借：主营业务成本 【估计不会退的部分】<br>一应收退货成本 【估计会退的部分】<br>-贷：库存商品</p><p class=\"p entry both\">重新评估：<br>借：预计负债<br>-贷：主营业务收入【可能反向】<br>借：主营业务成本 【可能反向】<br>-贷：应收退货成本</p><p class=\"p entry both\">退货期满：<br>借：应交税费-应交增值税 (销项税额)<br>预计负债【全部冲销】<br>贷：银行存款【实际支付的退货款】<br>主营业务收入【倒挤，可能借方】<br>借：库存商品【实际收到的货】<br>主营业务成本【倒挤，可能贷方】</p><p class=\"p entry credit\" style=\"margin-left:6.00em;text-indent:2.00em\">贷：应收退货成本【全部冲销】</p></div>", "chars": 268, "demos": [58]}, {"a": 550, "b": 613, "ch": "收入和利润", "sec": "一附有销售退回条款的销售", "title": "案例：附退货条款销售全过程", "kind": "example", "id": 58, "paras": [{"k": "p", "t": "案例", "left": 0, "fc": 0}, {"k": "p", "t": "华联公司向D公司销售商品2000件，单位售价300元（不含税），单位成本250元，增值税额78000元（ 2000×300×13 ）。合同约定：6个月内可退回商品，初始估计退货率20%（400件），后续重新评估退货率5%（100件）", "left": 0, "fc": 0}, {"k": "p", "t": "（1）2×23年9月15日：发出商品并收到货款", "left": 0, "fc": 0}, {"k": "p", "t": "预计退货数： 2000×20 = 400 件", "left": 0, "fc": 0}, {"k": "p", "t": "预计收入： (2000 - 400)×300 = 480000 元", "left": 0, "fc": 0}, {"k": "p", "t": "预计增值税销项税额： 2000×300×13 = 78000 元（需全额确认，因为开票了）", "left": 0, "fc": 0}, {"k": "p", "t": "预计退货成本： 400×250 = 100000 元（未来退回商品的成本，计入“应收退货成本”）", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款          678000  （含税总价：2000×300×1.13）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：主营业务收入      480000  （预计不退回的收入）", "left": 0, "fc": 0}, {"k": "p", "t": "        预计负债——应付退货款 120000  （400件×300，预计退回的货款）", "left": 0, "fc": 0}, {"k": "p", "t": "        应交税费——应交增值税（销项税额）78000  （全额增值税）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本      400000  （预计不退回的商品成本：1600×250）", "left": 0, "fc": 0}, {"k": "p", "t": "    应收退货成本      100000  （预计退回的商品成本：400×250）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：库存商品          500000  （2000件总成本：2000×250）", "left": 0, "fc": 0}, {"k": "p", "t": "（2）2×23年12月31日：重新评估退货率（从20%调至5%）", "left": 0, "fc": 0}, {"k": "p", "t": "退货率变化属于会计估计变更，需调整“预计负债”和“应收退货成本”（因为预计退回数减少，相关负债和资产也需减少）。", "left": 0, "fc": 0}, {"k": "p", "t": "计算逻辑：", "left": 0, "fc": 0}, {"k": "p", "t": "新预计退货数： 2000×5 = 100 件", "left": 0, "fc": 0}, {"k": "p", "t": "调整收入： (400 - 100)×300 = 90000 元（原预计退回400件，现仅100件，需补确认收入）", "left": 0, "fc": 0}, {"k": "p", "t": "调整退货成本： (400 - 100)×250 = 75000 元（原预计退回成本100000，现75000，需冲回成本）", "left": 0, "fc": 0}, {"k": "p", "t": "借：预计负债——应付退货款 90000  （冲回多预计的退货款：300×300）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：主营业务收入      90000  （补确认收入）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本      75000  （冲回多确认的退货成本）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收退货成本      75000  （调整应收退货成本）", "left": 0, "fc": 0}, {"k": "p", "t": "（3）2×24年3月15日：退货期届满（实际退货60件）", "left": 0, "fc": 0}, {"k": "p", "t": "退货期满后，“预计负债”和“应收退货成本”需清算，同时处理实际退回的商品。", "left": 0, "fc": 0}, {"k": "p", "t": "假设1：D公司没有退货（实际退货0件）\n原预计退回100件，现实际退回0件，需冲回剩余的“预计负债”和“应收退货成本”，并确认收入和成本。", "left": 0, "fc": 0}, {"k": "p", "t": "借：预计负债——应付退货款 30000  （100件×300，原预计退回的货款）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：主营业务收入      30000  （补确认收入）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本      25000  （100件×250，原预计退回的成本）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收退货成本      25000  （冲回应收退货成本", "left": 0, "fc": 0}, {"k": "p", "t": "假设2：D公司实际退回60件\n实际退回60件，需处理“预计负债”“应收退货成本”的差额，同时将退回商品入库。", "left": 0, "fc": 0}, {"k": "p", "t": "计算逻辑：", "left": 0, "fc": 0}, {"k": "p", "t": "原预计退回100件，实际退回60件，差额40件需补确认收入和成本。", "left": 0, "fc": 0}, {"k": "p", "t": "应收退货款（增值税）： 60×300×13 = 2340 元（需返还的增值税）", "left": 0, "fc": 0}, {"k": "p", "t": "）", "left": 0, "fc": 0}, {"k": "p", "t": "借：预计负债——应付退货款 30000  （100件×300）", "left": 0, "fc": 0}, {"k": "p", "t": "    应交税费——应交增值税（销项税额）2340  （60件的增值税返还）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：主营业务收入      12000  （40件×300，补确认收入）", "left": 0, "fc": 0}, {"k": "p", "t": "        银行存款          18000  （60件×300，返还货款）", "left": 0, "fc": 0}, {"k": "p", "t": "        应收退货成本      15000  （60件×250，冲回成本）", "left": 0, "fc": 0}, {"k": "p", "t": "借：库存商品          15000  （60件×250，退回商品入库）", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收退货成本      15000  （冲回应收退货成本）", "left": 0, "fc": 0}, {"k": "p", "t": "假设3：D公司实际退回120件", "left": 0, "fc": 0}, {"k": "p", "t": "应退还客户货款：120件 × 300元/件 = 36,000元", "left": 0, "fc": 0}, {"k": "p", "t": "应退还客户增值税：120件 × 300元/件 × 13% = 4,680元", "left": 0, "fc": 0}, {"k": "p", "t": "应冲减当期收入（超退部分）：20件 × 300元/件 = 6,000元", "left": 0, "fc": 0}, {"k": "p", "t": "应冲减当期成本（超退部分）：20件 × 250元/件 = 5,000元", "left": 0, "fc": 0}, {"k": "p", "t": "收回商品入库成本：120件 × 250元/件 = 30,000元", "left": 0, "fc": 0}, {"k": "p", "t": "// 第一步：处理退款、冲销原预计负债、确认超退损失", "left": 0, "fc": 0}, {"k": "p", "t": "借：预计负债——应付退货款          30,000    ", "left": 0, "fc": 0}, {"k": "p", "t": "    主营业务收入                   6,000     ", "left": 0, "fc": 0}, {"k": "p", "t": "    应交税费——应交增值税（销项税额） 4,680     ", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：银行存款                      40,680    ", "left": 0, "fc": 0}, {"k": "p", "t": "// 第二步：处理收回的商品，并冲销原应收退货成本", "left": 0, "fc": 0}, {"k": "p", "t": "借：库存商品                      30,000    ", "left": 0, "fc": 0}, {"k": "p", "t": "    贷：应收退货成本                  25,000    ", "left": 0, "fc": 0}, {"k": "p", "t": "        主营业务成本                  5,000    ", "left": 0, "fc": 0}], "num": null, "text": "案例\n华联公司向D公司销售商品2000件，单位售价300元（不含税），单位成本250元，增值税额78000元（ 2000×300×13 ）。合同约定：6个月内可退回商品，初始估计退货率20%（400件），后续重新评估退货率5%（100件）\n（1）2×23年9月15日：发出商品并收到货款\n预计退货数： 2000×20 = 400 件\n预计收入： (2000 - 400)×300 = 480000 元\n预计增值税销项税额： 2000×300×13 = 78000 元（需全额确认，因为开票了）\n预计退货成本： 400×250 = 100000 元（未来退回商品的成本，计入“应收退货成本”）\n借：银行存款          678000  （含税总价：2000×300×1.13）\n    贷：主营业务收入      480000  （预计不退回的收入）\n        预计负债——应付退货款 120000  （400件×300，预计退回的货款）\n        应交税费——应交增值税（销项税额）78000  （全额增值税）\n借：主营业务成本      400000  （预计不退回的商品成本：1600×250）\n    应收退货成本      100000  （预计退回的商品成本：400×250）\n    贷：库存商品          500000  （2000件总成本：2000×250）\n（2）2×23年12月31日：重新评估退货率（从20%调至5%）\n退货率变化属于会计估计变更，需调整“预计负债”和“应收退货成本”（因为预计退回数减少，相关负债和资产也需减少）。\n计算逻辑：\n新预计退货数： 2000×5 = 100 件\n调整收入： (400 - 100)×300 = 90000 元（原预计退回400件，现仅100件，需补确认收入）\n调整退货成本： (400 - 100)×250 = 75000 元（原预计退回成本100000，现75000，需冲回成本）\n借：预计负债——应付退货款 90000  （冲回多预计的退货款：300×300）\n    贷：主营业务收入      90000  （补确认收入）\n借：主营业务成本      75000  （冲回多确认的退货成本）\n    贷：应收退货成本      75000  （调整应收退货成本）\n（3）2×24年3月15日：退货期届满（实际退货60件）\n退货期满后，“预计负债”和“应收退货成本”需清算，同时处理实际退回的商品。\n假设1：D公司没有退货（实际退货0件）\n原预计退回100件，现实际退回0件，需冲回剩余的“预计负债”和“应收退货成本”，并确认收入和成本。\n借：预计负债——应付退货款 30000  （100件×300，原预计退回的货款）\n    贷：主营业务收入      30000  （补确认收入）\n借：主营业务成本      25000  （100件×250，原预计退回的成本）\n    贷：应收退货成本      25000  （冲回应收退货成本\n假设2：D公司实际退回60件\n实际退回60件，需处理“预计负债”“应收退货成本”的差额，同时将退回商品入库。\n计算逻辑：\n原预计退回100件，实际退回60件，差额40件需补确认收入和成本。\n应收退货款（增值税）： 60×300×13 = 2340 元（需返还的增值税）\n）\n借：预计负债——应付退货款 30000  （100件×300）\n    应交税费——应交增值税（销项税额）2340  （60件的增值税返还）\n    贷：主营业务收入      12000  （40件×300，补确认收入）\n        银行存款          18000  （60件×300，返还货款）\n        应收退货成本      15000  （60件×250，冲回成本）\n借：库存商品          15000  （60件×250，退回商品入库）\n    贷：应收退货成本      15000  （冲回应收退货成本）\n假设3：D公司实际退回120件\n应退还客户货款：120件 × 300元/件 = 36,000元\n应退还客户增值税：120件 × 300元/件 × 13% = 4,680元\n应冲减当期收入（超退部分）：20件 × 300元/件 = 6,000元\n应冲减当期成本（超退部分）：20件 × 250元/件 = 5,000元\n收回商品入库成本：120件 × 250元/件 = 30,000元\n// 第一步：处理退款、冲销原预计负债、确认超退损失\n借：预计负债——应付退货款          30,000    \n    主营业务收入                   6,000     \n    应交税费——应交增值税（销项税额） 4,680     \n    贷：银行存款                      40,680    \n// 第二步：处理收回的商品，并冲销原应收退货成本\n借：库存商品                      30,000    \n    贷：应收退货成本                  25,000    \n        主营业务成本                  5,000    ", "html": "<p class=\"p\">案例</p><p class=\"p\">华联公司向D公司销售商品2000件，单位售价300元（不含税），单位成本250元，增值税额78000元（ 2000×300×13 ）。合同约定：6个月内可退回商品，初始估计退货率20%（400件），后续重新评估退货率5%（100件）</p><p class=\"p sub\">（1）2×23年9月15日：发出商品并收到货款</p><p class=\"p\">预计退货数： 2000×20 = 400 件</p><p class=\"p\">预计收入： (2000 - 400)×300 = 480000 元</p><p class=\"p\">预计增值税销项税额： 2000×300×13 = 78000 元（需全额确认，因为开票了）</p><p class=\"p\">预计退货成本： 400×250 = 100000 元（未来退回商品的成本，计入“<a class=\"wl\" data-go=\"57\">应收退货成本</a>”）</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款          678000  （含税总价：2000×300×1.13）</p><p class=\"p entry credit\">    贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a>      480000  （预计不退回的收入）</p><p class=\"p entry cont\">        <a class=\"wl\" data-go=\"57\">预计负债</a>——应付退货款 120000  （400件×300，预计退回的货款）</p><p class=\"p entry cont\">        应交税费——应交增值税（销项税额）78000  （全额增值税）</p><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a>      400000  （预计不退回的商品成本：1600×250）</p><p class=\"p entry cont\">    应收退货成本      100000  （预计退回的商品成本：400×250）</p><p class=\"p entry credit\">    贷：<a class=\"wl\" data-go=\"57\">库存商品</a>          500000  （2000件总成本：2000×250）</p></div><p class=\"p sub\">（2）2×23年12月31日：重新评估退货率（从20%调至5%）</p><p class=\"p\">退货率变化属于会计估计变更，需调整“预计负债”和“应收退货成本”（因为预计退回数减少，相关负债和资产也需减少）。</p><p class=\"p\">计算逻辑：</p><p class=\"p\">新预计退货数： 2000×5 = 100 件</p><p class=\"p\">调整收入： (400 - 100)×300 = 90000 元（原预计退回400件，现仅100件，需补确认收入）</p><p class=\"p\">调整退货成本： (400 - 100)×250 = 75000 元（原预计退回成本100000，现75000，需冲回成本）</p><div class=\"entries\"><p class=\"p entry debit\">借：预计负债——应付退货款 90000  （冲回多预计的退货款：300×300）</p><p class=\"p entry credit\">    贷：主营业务收入      90000  （补确认收入）</p><p class=\"p entry debit\">借：主营业务成本      75000  （冲回多确认的退货成本）</p><p class=\"p entry credit\">    贷：应收退货成本      75000  （调整应收退货成本）</p></div><p class=\"p sub\">（3）2×24年3月15日：退货期届满（实际退货60件）</p><p class=\"p\">退货期满后，“预计负债”和“应收退货成本”需清算，同时处理实际退回的商品。</p><p class=\"p\">假设1：D公司没有退货（实际退货0件）<br>原预计退回100件，现实际退回0件，需冲回剩余的“预计负债”和“应收退货成本”，并确认收入和成本。</p><div class=\"entries\"><p class=\"p entry debit\">借：预计负债——应付退货款 30000  （100件×300，原预计退回的货款）</p><p class=\"p entry credit\">    贷：主营业务收入      30000  （补确认收入）</p><p class=\"p entry debit\">借：主营业务成本      25000  （100件×250，原预计退回的成本）</p><p class=\"p entry credit\">    贷：应收退货成本      25000  （冲回应收退货成本</p></div><p class=\"p\">假设2：D公司实际退回60件<br>实际退回60件，需处理“预计负债”“应收退货成本”的差额，同时将退回商品入库。</p><p class=\"p\">计算逻辑：</p><p class=\"p\">原预计退回100件，实际退回60件，差额40件需补确认收入和成本。</p><p class=\"p\">应收退货款（增值税）： 60×300×13 = 2340 元（需返还的增值税）</p><p class=\"p\">）</p><div class=\"entries\"><p class=\"p entry debit\">借：预计负债——应付退货款 30000  （100件×300）</p><p class=\"p entry cont\">    应交税费——应交增值税（销项税额）2340  （60件的增值税返还）</p><p class=\"p entry credit\">    贷：主营业务收入      12000  （40件×300，补确认收入）</p><p class=\"p entry cont\">        银行存款          18000  （60件×300，返还货款）</p><p class=\"p entry cont\">        应收退货成本      15000  （60件×250，冲回成本）</p><p class=\"p entry debit\">借：库存商品          15000  （60件×250，退回商品入库）</p><p class=\"p entry credit\">    贷：应收退货成本      15000  （冲回应收退货成本）</p></div><p class=\"p\">假设3：D公司实际退回120件</p><p class=\"p\">应退还客户货款：120件 × 300元/件 = 36,000元</p><p class=\"p\">应退还客户增值税：120件 × 300元/件 × 13% = 4,680元</p><p class=\"p\">应冲减当期收入（超退部分）：20件 × 300元/件 = 6,000元</p><p class=\"p\">应冲减当期成本（超退部分）：20件 × 250元/件 = 5,000元</p><p class=\"p\">收回商品入库成本：120件 × 250元/件 = 30,000元</p><p class=\"p\">// 第一步：处理退款、冲销原预计负债、确认超退损失</p><div class=\"entries\"><p class=\"p entry debit\">借：预计负债——应付退货款          30,000    </p><p class=\"p entry cont\">    主营业务收入                   6,000     </p><p class=\"p entry cont\">    应交税费——应交增值税（销项税额） 4,680     </p><p class=\"p entry credit\">    贷：银行存款                      40,680    </p></div><p class=\"p\">// 第二步：处理收回的商品，并冲销原应收退货成本</p><div class=\"entries\"><p class=\"p entry debit\">借：库存商品                      30,000    </p><p class=\"p entry credit\">    贷：应收退货成本                  25,000    </p><p class=\"p entry cont\">        主营业务成本                  5,000    </p></div>", "chars": 2137, "attach": 57}, {"a": 615, "b": 620, "ch": "收入和利润", "sec": "二.委托代销", "title": "一、委托方：（一）视同买断方式", "kind": "page", "id": 59, "paras": [{"k": "p", "t": "一、委托方的会计处理", "left": 0, "fc": 0}, {"k": "p", "t": "（一）视同买断方式", "left": 0, "fc": 0}, {"k": "p", "t": "发出商品时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收账款\n贷：主营业务收入", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（销项税额）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本\n贷：库存商品", "left": 0, "fc": 0}], "num": 49, "text": "一、委托方的会计处理\n（一）视同买断方式\n发出商品时：\n借：应收账款\n贷：主营业务收入\n应交税费——应交增值税（销项税额）\n借：主营业务成本\n贷：库存商品", "html": "<p class=\"p h3\">一、委托方的会计处理</p><p class=\"p\">（一）视同买断方式</p><p class=\"p\">发出商品时：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"29\">应收账款</a><br>贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a></p></div><p class=\"p\">应交税费——应交增值税（销项税额）</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a><br>贷：<a class=\"wl\" data-go=\"57\">库存商品</a></p></div>", "chars": 70}, {"a": 621, "b": 630, "ch": "收入和利润", "sec": "二.委托代销", "title": "一、委托方：（二）支付手续费方式", "kind": "page", "id": 60, "paras": [{"k": "p", "t": "（二）支付手续费方式", "left": 0, "fc": 0}, {"k": "p", "t": "发出商品时（不确认收入）：", "left": 0, "fc": 0}, {"k": "p", "t": "借：发出商品\n贷：库存商品", "left": 0, "fc": 0}, {"k": "p", "t": "说明：商品虽已发出，但控制权未转移，仅作内部备查。", "left": 0, "fc": 0}, {"k": "p", "t": "收到代销清单时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收账款\n贷：主营业务收入", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（销项税额）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本\n贷：发出商品", "left": 0, "fc": 0}, {"k": "p", "t": "确认并支付手续费时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：销售费用\n应交税费——应交增值税（进项税额）【如取得专票】\n贷：应收账款（或银行存款）", "left": 0, "fc": 0}], "num": 50, "text": "（二）支付手续费方式\n发出商品时（不确认收入）：\n借：发出商品\n贷：库存商品\n说明：商品虽已发出，但控制权未转移，仅作内部备查。\n收到代销清单时：\n借：应收账款\n贷：主营业务收入\n应交税费——应交增值税（销项税额）\n借：主营业务成本\n贷：发出商品\n确认并支付手续费时：\n借：销售费用\n应交税费——应交增值税（进项税额）【如取得专票】\n贷：应收账款（或银行存款）", "html": "<p class=\"p\">（二）支付手续费方式</p><p class=\"p\">发出商品时（不确认收入）：</p><div class=\"entries\"><p class=\"p entry debit\">借：发出商品<br>贷：<a class=\"wl\" data-go=\"57\">库存商品</a></p></div><p class=\"p\">说明：商品虽已发出，但控制权未转移，仅作内部备查。</p><p class=\"p\">收到代销清单时：</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"29\">应收账款</a><br>贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a></p></div><p class=\"p\">应交税费——应交增值税（销项税额）</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a><br>贷：发出商品</p></div><p class=\"p\">确认并支付手续费时：</p><div class=\"entries\"><p class=\"p entry debit\">借：销售费用<br>应交税费——应交增值税（进项税额）【如取得专票】<br>贷：应收账款（或银行存款）</p></div>", "chars": 166}, {"a": 631, "b": 643, "ch": "收入和利润", "sec": "二.委托代销", "title": "二、受托方：（一）视同买断方式", "kind": "page", "id": 61, "paras": [{"k": "p", "t": "二、受托方的会计处理", "left": 0, "fc": 0}, {"k": "p", "t": "（一）视同买断方式", "left": 0, "fc": 0}, {"k": "p", "t": "受托方购入商品后，拥有所有权和定价权，承担销售风险。", "left": 0, "fc": 0}, {"k": "p", "t": "收到商品时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：受托代销商品\n贷：受托代销商品款", "left": 0, "fc": 0}, {"k": "p", "t": "说明：此为表外过渡科目，反映代管资产。", "left": 0, "fc": 0}, {"k": "p", "t": "对外售出商品时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款（或应收账款）\n贷：主营业务收入\n    应交税费——应交增值税（销项税额）", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本\n贷：受托代销商品", "left": 2.0, "fc": 0}, {"k": "p", "t": "向委托方支付货款时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：受托代销商品款\n应交税费——应交增值税（进项税额）\n贷：银行存款（或应付账款）", "left": 2.0, "fc": 0}, {"k": "p", "t": "说明：受托方按约定价格结算，差价即为其利润。", "left": 0, "fc": 0}], "num": 51, "text": "二、受托方的会计处理\n（一）视同买断方式\n受托方购入商品后，拥有所有权和定价权，承担销售风险。\n收到商品时：\n借：受托代销商品\n贷：受托代销商品款\n说明：此为表外过渡科目，反映代管资产。\n对外售出商品时：\n借：银行存款（或应收账款）\n贷：主营业务收入\n    应交税费——应交增值税（销项税额）\n借：主营业务成本\n贷：受托代销商品\n向委托方支付货款时：\n借：受托代销商品款\n应交税费——应交增值税（进项税额）\n贷：银行存款（或应付账款）\n说明：受托方按约定价格结算，差价即为其利润。", "html": "<p class=\"p h3\">二、受托方的会计处理</p><p class=\"p\">（一）视同买断方式</p><p class=\"p\">受托方购入商品后，拥有所有权和定价权，承担销售风险。</p><p class=\"p\">收到商品时：</p><div class=\"entries\"><p class=\"p entry debit\">借：受托代销商品<br>贷：受托代销商品款</p></div><p class=\"p\">说明：此为表外过渡科目，反映代管资产。</p><p class=\"p\">对外售出商品时：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款（或<a class=\"wl\" data-go=\"29\">应收账款</a>）<br>贷：<a class=\"wl\" data-go=\"57\">主营业务收入</a><br>    应交税费——应交增值税（销项税额）</p><p class=\"p entry debit\" style=\"margin-left:2.00em\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a><br>贷：受托代销商品</p></div><p class=\"p\">向委托方支付货款时：</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:2.00em\">借：受托代销商品款<br>应交税费——应交增值税（进项税额）<br>贷：银行存款（或应付账款）</p></div><p class=\"p\">说明：受托方按约定价格结算，差价即为其利润。</p>", "chars": 224}, {"a": 644, "b": 652, "ch": "收入和利润", "sec": "二.委托代销", "title": "二、受托方：（二）支付手续费方式", "kind": "page", "id": 62, "paras": [{"k": "p", "t": "（二）支付手续费方式", "left": 0, "fc": 0}, {"k": "p", "t": "受托方不取得商品所有权，仅代为销售，按销售额收取手续费。", "left": 0, "fc": 0}, {"k": "p", "t": "收到商品时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：受托代销商品\n　　贷：受托代销商品款", "left": 0, "fc": 0}, {"k": "p", "t": "说明：仅为代管，不确认资产或负债。", "left": 0, "fc": 0}, {"k": "p", "t": "售出商品时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款（或应收账款）\n贷：受托代销商品\n应交税费——应交增值税（销项税额）", "left": 0, "fc": 0}, {"k": "p", "t": "向委托方支付货款并确认手续费收入：", "left": 0, "fc": 0}, {"k": "p", "t": "借：受托代销商品款\n应交税费——应交增值税（进项税额）\n贷：银行存款（或应付账款）\n     其他业务收入\n     应交税费——应交增值税（销项税额", "left": 0, "fc": 0}], "num": 52, "text": "（二）支付手续费方式\n受托方不取得商品所有权，仅代为销售，按销售额收取手续费。\n收到商品时：\n借：受托代销商品\n　　贷：受托代销商品款\n说明：仅为代管，不确认资产或负债。\n售出商品时：\n借：银行存款（或应收账款）\n贷：受托代销商品\n应交税费——应交增值税（销项税额）\n向委托方支付货款并确认手续费收入：\n借：受托代销商品款\n应交税费——应交增值税（进项税额）\n贷：银行存款（或应付账款）\n     其他业务收入\n     应交税费——应交增值税（销项税额", "html": "<p class=\"p\">（二）支付手续费方式</p><p class=\"p\">受托方不取得商品所有权，仅代为销售，按销售额收取手续费。</p><p class=\"p\">收到商品时：</p><div class=\"entries\"><p class=\"p entry debit\">借：受托代销商品<br>　　贷：受托代销商品款</p></div><p class=\"p\">说明：仅为代管，不确认资产或负债。</p><p class=\"p\">售出商品时：</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款（或<a class=\"wl\" data-go=\"29\">应收账款</a>）<br>贷：受托代销商品<br>应交税费——应交增值税（销项税额）</p></div><p class=\"p\">向委托方支付货款并确认手续费收入：</p><div class=\"entries\"><p class=\"p entry debit\">借：受托代销商品款<br>应交税费——应交增值税（进项税额）<br>贷：银行存款（或应付账款）<br>     其他业务收入<br>     应交税费——应交增值税（销项税额</p></div>", "chars": 212, "demos": [63]}, {"a": 653, "b": 685, "ch": "收入和利润", "sec": "二.委托代销", "title": "案例分析13-37：支付手续费方式代销", "kind": "example", "id": 63, "paras": [{"k": "p", "t": "案例分析13-37", "left": 0, "fc": 0}, {"k": "p", "t": "华联实业股份有限公司（以下简称“华联公司”）采用支付手续费方式委托C公司代销一批商品。相关资料如下：", "left": 0, "fc": 0}, {"k": "p", "t": "该批商品的成本为15000元，不含税售价为20000元，增值税税率为13%。双方约定，C公司按不含税售价的5%收取代销手续费，手续费的增值税税率为6%。假定华联公司发出商品时控制权尚未转移，且C公司已将全部商品售出，并向华联公司开具了代销清单及手续费增值税专用发票。", "left": 0, "fc": 0}, {"k": "p", "t": "（1）华联公司（委托方）的会计处理", "left": 0, "fc": 0}, {"k": "p", "t": "① 发出委托代销商品", "left": 0, "fc": 0}, {"k": "p", "t": "借：发出商品 15,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：库存商品 15,000", "left": 0, "fc": 0}, {"k": "p", "t": "② 收到C公司开来的代销清单", "left": 0, "fc": 0}, {"k": "p", "t": "借：应收账款——C公司 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "主营业务收入 20,000", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（销项税额） 2,600", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务成本 15,000", "left": 0, "fc": 0}, {"k": "p", "t": "贷：发出商品 15,000", "left": 0, "fc": 0}, {"k": "p", "t": "③ 确认应付的代销手续费", "left": 0, "fc": 0}, {"k": "p", "t": "借：销售费用 1,060", "left": 0, "fc": 0}, {"k": "p", "t": "销售费用——代销手续费 1,000", "left": 0, "fc": 0}, {"k": "p", "t": "应交税费——应交增值税（进项税额） 60", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应付账款——C公司 1,060", "left": 0, "fc": 0}, {"k": "p", "t": "④ 收到C公司汇来的货款", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款 21,540", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应收账款——C公司 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：财务费用（或其他科目，视具体情况而定） 1,060", "left": 0, "fc": 0}, {"k": "p", "t": "（2）C公司（受托方）的会计处理", "left": 0, "fc": 0}, {"k": "p", "t": "① 收到受托代销商品", "left": 0, "fc": 0}, {"k": "p", "t": "借：受托代销商品——华联公司 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：受托代销商品款——华联公司 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "② 售出受托代销商品", "left": 0, "fc": 0}, {"k": "p", "t": "借：银行存款 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：受托代销商品——华联公司 22,600", "left": 0, "fc": 0}, {"k": "p", "t": "贷：应交税费——应交增值税（销项税额） 2,600", "left": 0, "fc": 0}, {"k": "p", "t": "③ 计算代销手续费并结清代销商品款", "left": 0, "fc": 0}, {"k": "p", "t": "借：应付账款——华联公司 21,540", "left": 0, "fc": 0}, {"k": "p", "t": "贷：银行存款 21,540", "left": 0, "fc": 0}], "num": null, "text": "案例分析13-37\n华联实业股份有限公司（以下简称“华联公司”）采用支付手续费方式委托C公司代销一批商品。相关资料如下：\n该批商品的成本为15000元，不含税售价为20000元，增值税税率为13%。双方约定，C公司按不含税售价的5%收取代销手续费，手续费的增值税税率为6%。假定华联公司发出商品时控制权尚未转移，且C公司已将全部商品售出，并向华联公司开具了代销清单及手续费增值税专用发票。\n（1）华联公司（委托方）的会计处理\n① 发出委托代销商品\n借：发出商品 15,000\n贷：库存商品 15,000\n② 收到C公司开来的代销清单\n借：应收账款——C公司 22,600\n主营业务收入 20,000\n应交税费——应交增值税（销项税额） 2,600\n借：主营业务成本 15,000\n贷：发出商品 15,000\n③ 确认应付的代销手续费\n借：销售费用 1,060\n销售费用——代销手续费 1,000\n应交税费——应交增值税（进项税额） 60\n贷：应付账款——C公司 1,060\n④ 收到C公司汇来的货款\n借：银行存款 21,540\n贷：应收账款——C公司 22,600\n贷：财务费用（或其他科目，视具体情况而定） 1,060\n（2）C公司（受托方）的会计处理\n① 收到受托代销商品\n借：受托代销商品——华联公司 22,600\n贷：受托代销商品款——华联公司 22,600\n② 售出受托代销商品\n借：银行存款 22,600\n贷：受托代销商品——华联公司 22,600\n贷：应交税费——应交增值税（销项税额） 2,600\n③ 计算代销手续费并结清代销商品款\n借：应付账款——华联公司 21,540\n贷：银行存款 21,540", "html": "<p class=\"p\">案例分析13-37</p><p class=\"p\">华联实业股份有限公司（以下简称“华联公司”）采用支付手续费方式委托C公司代销一批商品。相关资料如下：</p><p class=\"p\">该批商品的成本为15000元，不含税售价为20000元，增值税税率为13%。双方约定，C公司按不含税售价的5%收取代销手续费，手续费的增值税税率为6%。假定华联公司发出商品时控制权尚未转移，且C公司已将全部商品售出，并向华联公司开具了代销清单及手续费增值税专用发票。</p><p class=\"p sub\">（1）华联公司（委托方）的会计处理</p><p class=\"p sub\">① 发出委托代销商品</p><div class=\"entries\"><p class=\"p entry debit\">借：发出商品 15,000</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"57\">库存商品</a> 15,000</p></div><p class=\"p sub\">② 收到C公司开来的代销清单</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"29\">应收账款</a>——C公司 22,600</p></div><p class=\"p\"><a class=\"wl\" data-go=\"57\">主营业务收入</a> 20,000</p><p class=\"p\">应交税费——应交增值税（销项税额） 2,600</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务成本</a> 15,000</p><p class=\"p entry credit\">贷：发出商品 15,000</p></div><p class=\"p sub\">③ 确认应付的代销手续费</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"60\">销售费用</a> 1,060</p></div><p class=\"p\">销售费用——代销手续费 1,000</p><p class=\"p\">应交税费——应交增值税（进项税额） 60</p><div class=\"entries\"><p class=\"p entry credit\">贷：应付账款——C公司 1,060</p></div><p class=\"p sub\">④ 收到C公司汇来的货款</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款 21,540</p><p class=\"p entry credit\">贷：应收账款——C公司 22,600</p><p class=\"p entry credit\">贷：财务费用（或其他科目，视具体情况而定） 1,060</p></div><p class=\"p sub\">（2）C公司（受托方）的会计处理</p><p class=\"p sub\">① 收到受托代销商品</p><div class=\"entries\"><p class=\"p entry debit\">借：受托代销商品——华联公司 22,600</p><p class=\"p entry credit\">贷：受托代销商品款——华联公司 22,600</p></div><p class=\"p sub\">② 售出受托代销商品</p><div class=\"entries\"><p class=\"p entry debit\">借：银行存款 22,600</p><p class=\"p entry credit\">贷：受托代销商品——华联公司 22,600</p><p class=\"p entry credit\">贷：应交税费——应交增值税（销项税额） 2,600</p></div><p class=\"p sub\">③ 计算代销手续费并结清代销商品款</p><div class=\"entries\"><p class=\"p entry debit\">借：应付账款——华联公司 21,540</p><p class=\"p entry credit\">贷：银行存款 21,540</p></div>", "chars": 676, "attach": 62}, {"a": 687, "b": 687, "ch": "收入和利润", "sec": "三.利润结转与分配", "title": "一、营业利润公式", "kind": "page", "id": 64, "paras": [{"k": "p", "t": "一.营业利润 ＝ 营业收入 － 营业成本 － 税金及附加 － 销售费用 － 管理费用 － 研发费用 － 财务费用－ 信用减值损失 － 资产减值损失 ＋ 其他收益 ＋ 投资收益（－投资损失）＋ 公允价值变动收益（－公允价值变动损失） ＋ 资产处置收益（－资产处置损失）", "left": 0, "fc": 0}], "num": 53, "text": "一.营业利润 ＝ 营业收入 － 营业成本 － 税金及附加 － 销售费用 － 管理费用 － 研发费用 － 财务费用－ 信用减值损失 － 资产减值损失 ＋ 其他收益 ＋ 投资收益（－投资损失）＋ 公允价值变动收益（－公允价值变动损失） ＋ 资产处置收益（－资产处置损失）", "html": "<p class=\"p\">一.营业利润 ＝ 营业收入 － 营业成本 － 税金及附加 － <a class=\"wl\" data-go=\"60\">销售费用</a> － 管理费用 － 研发费用 － 财务费用－ 信用减值损失 － 资产减值损失 ＋ 其他收益 ＋ 投资收益（－投资损失）＋ 公允价值变动收益（－公允价值变动损失） ＋ 资产处置收益（－资产处置损失）</p>", "chars": 133}, {"a": 688, "b": 717, "ch": "收入和利润", "sec": "三.利润结转与分配", "title": "二、利润结转", "kind": "page", "id": 65, "paras": [{"k": "p", "t": "二.利润结转", "left": 0, "fc": 0}, {"k": "p", "t": "（一）结转收入与利得", "left": 0, "fc": 0}, {"k": "p", "t": "借：主营业务收入", "left": 0, "fc": 0}, {"k": "p", "t": "其他业务收入", "left": 0, "fc": 0}, {"k": "p", "t": "投资收益", "left": 0, "fc": 0}, {"k": "p", "t": "资产处置收益", "left": 0, "fc": 0}, {"k": "p", "t": "其他收益", "left": 0, "fc": 0}, {"k": "p", "t": "公允价值变动收益", "left": 0, "fc": 0}, {"k": "p", "t": "……", "left": 0, "fc": 0}, {"k": "p", "t": "贷：本年利润", "left": 0, "fc": 0}, {"k": "p", "t": "（二）结转费用与损失", "left": 0, "fc": 0}, {"k": "p", "t": "借：本年利润", "left": 0, "fc": 0}, {"k": "p", "t": "贷：主营业务成本", "left": 0, "fc": 0}, {"k": "p", "t": "其他业务成本", "left": 0, "fc": 0}, {"k": "p", "t": "税金及附加", "left": 0, "fc": 0}, {"k": "p", "t": "销售费用", "left": 0, "fc": 0}, {"k": "p", "t": "管理费用", "left": 0, "fc": 0}, {"k": "p", "t": "研发费用", "left": 0, "fc": 0}, {"k": "p", "t": "财务费用", "left": 0, "fc": 0}, {"k": "p", "t": "信用减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "资产减值损失", "left": 0, "fc": 0}, {"k": "p", "t": "营业外支出", "left": 0, "fc": 0}, {"k": "p", "t": "……", "left": 0, "fc": 0}, {"k": "p", "t": "（三）结转本年利润至未分配利润", "left": 0, "fc": 0}, {"k": "p", "t": "实现净利润时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：本年利润", "left": 3.0, "fc": 0}, {"k": "p", "t": "贷：利润分配——未分配利润", "left": 3.0, "fc": 0}, {"k": "p", "t": "发生净亏损时：", "left": 0, "fc": 0}, {"k": "p", "t": "借：利润分配——未分配利润", "left": 3.0, "fc": 0}, {"k": "p", "t": "贷：本年利润", "left": 3.0, "fc": 0}], "num": 54, "text": "二.利润结转\n（一）结转收入与利得\n借：主营业务收入\n其他业务收入\n投资收益\n资产处置收益\n其他收益\n公允价值变动收益\n……\n贷：本年利润\n（二）结转费用与损失\n借：本年利润\n贷：主营业务成本\n其他业务成本\n税金及附加\n销售费用\n管理费用\n研发费用\n财务费用\n信用减值损失\n资产减值损失\n营业外支出\n……\n（三）结转本年利润至未分配利润\n实现净利润时：\n借：本年利润\n贷：利润分配——未分配利润\n发生净亏损时：\n借：利润分配——未分配利润\n贷：本年利润", "html": "<p class=\"p h3\">二.利润结转</p><p class=\"p\">（一）结转收入与利得</p><div class=\"entries\"><p class=\"p entry debit\">借：<a class=\"wl\" data-go=\"57\">主营业务收入</a></p></div><p class=\"p\">其他业务收入</p><p class=\"p\"><a class=\"wl\" data-go=\"27\">投资收益</a></p><p class=\"p\">资产处置收益</p><p class=\"p\">其他收益</p><p class=\"p\">公允价值变动收益</p><p class=\"p\">……</p><div class=\"entries\"><p class=\"p entry credit\">贷：本年利润</p></div><p class=\"p\">（二）结转费用与损失</p><div class=\"entries\"><p class=\"p entry debit\">借：本年利润</p><p class=\"p entry credit\">贷：<a class=\"wl\" data-go=\"57\">主营业务成本</a></p></div><p class=\"p\">其他业务成本</p><p class=\"p\">税金及附加</p><p class=\"p\"><a class=\"wl\" data-go=\"60\">销售费用</a></p><p class=\"p\"><a class=\"wl\" data-go=\"15\">管理费用</a></p><p class=\"p\">研发费用</p><p class=\"p\">财务费用</p><p class=\"p\"><a class=\"wl\" data-go=\"38\">信用减值损失</a></p><p class=\"p\"><a class=\"wl\" data-go=\"13\">资产减值损失</a></p><p class=\"p\"><a class=\"wl\" data-go=\"45\">营业外支出</a></p><p class=\"p\">……</p><p class=\"p\">（三）结转本年利润至未分配利润</p><p class=\"p\">实现净利润时：</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:3.00em\">借：本年利润</p><p class=\"p entry credit\" style=\"margin-left:3.00em\">贷：利润分配——未分配利润</p></div><p class=\"p\">发生净亏损时：</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:3.00em\">借：利润分配——未分配利润</p><p class=\"p entry credit\" style=\"margin-left:3.00em\">贷：本年利润</p></div>", "chars": 197}, {"a": 718, "b": 733, "ch": "收入和利润", "sec": "三.利润结转与分配", "title": "三、利润分配", "kind": "page", "id": 66, "paras": [{"k": "p", "t": "三.利润分配", "left": 0, "fc": 0}, {"k": "p", "t": "提取盈余公积", "left": 0, "fc": 0}, {"k": "p", "t": "借：利润分配——提取法定盈余公积", "left": 3.0, "fc": 0}, {"k": "p", "t": "——提取任意盈余公积", "left": 3.0, "fc": 6.0}, {"k": "p", "t": "贷：盈余公积——法定盈余公积", "left": 3.0, "fc": 6.0}, {"k": "p", "t": "——任意盈余公积", "left": 3.0, "fc": 12.0}, {"k": "p", "t": "2.宣告发放现金股利或利润", "left": 3.0, "fc": 0}, {"k": "p", "t": "借：利润分配——应付现金股利", "left": 3.0, "fc": 0}, {"k": "p", "t": "贷：应付股利", "left": 1.5, "fc": 3.0}, {"k": "p", "t": "3.分配股票股利，已办妥增资手续", "left": 0, "fc": 0}, {"k": "p", "t": "借：利润分配——转作股本的股利\n贷：股本", "left": 0, "fc": 0}, {"k": "p", "t": "4.年末结转利润分配明细科目", "left": 3.0, "fc": 0}, {"k": "p", "t": "借：利润分配——未分配利润", "left": 3.0, "fc": 0}, {"k": "p", "t": "贷：利润分配——提取法定盈余公积", "left": 3.0, "fc": 0}, {"k": "p", "t": "            ——提取任意盈余公积", "left": 3.0, "fc": 0}, {"k": "p", "t": "            ——应付现金股利等", "left": 3.0, "fc": 0}], "num": 55, "text": "三.利润分配\n提取盈余公积\n借：利润分配——提取法定盈余公积\n——提取任意盈余公积\n贷：盈余公积——法定盈余公积\n——任意盈余公积\n2.宣告发放现金股利或利润\n借：利润分配——应付现金股利\n贷：应付股利\n3.分配股票股利，已办妥增资手续\n借：利润分配——转作股本的股利\n贷：股本\n4.年末结转利润分配明细科目\n借：利润分配——未分配利润\n贷：利润分配——提取法定盈余公积\n            ——提取任意盈余公积\n            ——应付现金股利等", "html": "<p class=\"p h3\">三.利润分配</p><p class=\"p\">提取盈余公积</p><div class=\"entries\"><p class=\"p entry debit\" style=\"margin-left:3.00em\">借：利润分配——提取法定盈余公积</p><p class=\"p entry cont\" style=\"margin-left:3.00em;text-indent:6.00em\">——提取任意盈余公积</p><p class=\"p entry credit\" style=\"margin-left:3.00em;text-indent:6.00em\">贷：盈余公积——法定盈余公积</p><p class=\"p entry cont\" style=\"margin-left:3.00em;text-indent:12.00em\">——任意盈余公积</p><p class=\"p entry cont\" style=\"margin-left:3.00em\">2.宣告发放现金股利或利润</p><p class=\"p entry debit\" style=\"margin-left:3.00em\">借：利润分配——应付现金股利</p><p class=\"p entry credit\" style=\"margin-left:1.50em;text-indent:3.00em\">贷：应付股利</p></div><p class=\"p\">3.分配股票股利，已办妥增资手续</p><div class=\"entries\"><p class=\"p entry debit\">借：利润分配——转作股本的股利<br>贷：股本</p><p class=\"p entry cont\" style=\"margin-left:3.00em\">4.年末结转利润分配明细科目</p><p class=\"p entry debit\" style=\"margin-left:3.00em\">借：利润分配——<a class=\"wl\" data-go=\"22\">未分配利润</a></p><p class=\"p entry credit\" style=\"margin-left:3.00em\">贷：利润分配——提取法定盈余公积</p><p class=\"p entry cont\" style=\"margin-left:3.00em\">            ——提取任意盈余公积</p><p class=\"p entry cont\" style=\"margin-left:3.00em\">            ——应付现金股利等</p></div>", "chars": 214}], "chapters": ["现金", "存货", "金融资产", "交易性金融资产", "应收账款", "金融资产减值（建议放弃）", "固定资产", "负债", "收入和利润"], "link": {"待处理财产损溢": {"target": 17, "pages": [0, 1, 15, 16, 17, 48, 49], "hub": true}, "存货跌价准备": {"target": 13, "pages": [12, 13, 14], "hub": false}, "坏账准备": {"target": 37, "pages": [35, 37], "hub": false}, "信用减值损失": {"target": 38, "pages": [37, 38, 39, 40, 41, 64, 65], "hub": true}, "资产减值损失": {"target": 13, "pages": [13, 14, 64, 65], "hub": true}, "固定资产清理": {"target": 42, "pages": [42, 43, 44, 45, 46], "hub": true}, "交易性金融资产": {"target": 19, "pages": [19, 20, 25, 26, 27, 28], "hub": true}, "公允价值变动损益": {"target": 27, "pages": [19, 25, 26, 27, 28], "hub": true}, "投资收益": {"target": 27, "pages": [19, 20, 23, 27, 28, 35, 38, 39, 40, 64, 65], "hub": true}, "其他综合收益": {"target": 40, "pages": [40, 41], "hub": false}, "债权投资减值准备": {"target": 38, "pages": [38, 39, 41], "hub": false}, "其他债权投资": {"target": 41, "pages": [40, 41], "hub": false}, "债权投资": {"target": 38, "pages": [38, 39, 41], "hub": false}, "应收账款": {"target": 29, "pages": [31, 32, 33, 34, 35, 36, 37, 57, 59, 60, 61, 62, 63], "hub": true}, "应收股利": {"target": 21, "pages": [19, 20, 21, 23, 24, 28], "hub": true}, "应收利息": {"target": 39, "pages": [19, 20, 21, 23, 24, 39], "hub": true}, "应收退货成本": {"target": 57, "pages": [57, 58], "hub": false}, "预计负债": {"target": 57, "pages": [57, 58], "hub": false}, "主营业务收入": {"target": 57, "pages": [31, 36, 52, 56, 57, 58, 59, 60, 61, 63, 65], "hub": true}, "主营业务成本": {"target": 57, "pages": [13, 52, 56, 57, 58, 59, 60, 61, 63, 65], "hub": true}, "委托加工物资": {"target": 7, "pages": [7, 8, 9, 10], "hub": true}, "在途物资": {"target": 4, "pages": [4], "hub": false}, "原材料": {"target": 11, "pages": [3, 4, 5, 6, 7, 9, 10, 11, 15, 16, 17, 43], "hub": true}, "库存商品": {"target": 57, "pages": [3, 7, 9, 15, 16, 52, 53, 56, 57, 58, 59, 60, 63], "hub": true}, "应付职工薪酬": {"target": 54, "pages": [44, 50, 51, 52, 53, 54, 56], "hub": true}, "生产成本": {"target": 11, "pages": [11, 50, 54, 56], "hub": true}, "管理费用": {"target": 15, "pages": [0, 11, 15, 16, 17, 50, 54, 56, 64, 65], "hub": true}, "销售费用": {"target": 60, "pages": [12, 50, 60, 63, 64, 65], "hub": true}, "本年利润": {"target": 65, "pages": [65], "hub": false}, "利润分配": {"target": 66, "pages": [47, 65, 66], "hub": false}, "盈余公积": {"target": 66, "pages": [22, 47, 66], "hub": false}, "未分配利润": {"target": 22, "pages": [22, 47, 65, 66], "hub": true}, "以前年度损益调整": {"target": 47, "pages": [47], "hub": false}, "商业折扣": {"target": 30, "pages": [30, 36], "hub": false}, "现金折扣": {"target": 30, "pages": [32, 33], "hub": false}, "资产处置损益": {"target": 45, "pages": [45, 46], "hub": false}, "营业外支出": {"target": 45, "pages": [16, 17, 45, 48, 49, 65], "hub": true}}, "backlinks": {"17": ["待处理财产损溢"], "13": ["存货跌价准备", "资产减值损失"], "37": ["坏账准备"], "38": ["信用减值损失", "债权投资减值准备", "债权投资"], "42": ["固定资产清理"], "19": ["交易性金融资产"], "27": ["公允价值变动损益", "投资收益"], "40": ["其他综合收益"], "41": ["其他债权投资"], "29": ["应收账款"], "21": ["应收股利"], "39": ["应收利息"], "57": ["应收退货成本", "预计负债", "主营业务收入", "主营业务成本", "库存商品"], "7": ["委托加工物资"], "4": ["在途物资"], "11": ["原材料", "生产成本"], "54": ["应付职工薪酬"], "15": ["管理费用"], "60": ["销售费用"], "65": ["本年利润"], "66": ["利润分配", "盈余公积"], "22": ["未分配利润"], "47": ["以前年度损益调整"], "30": ["商业折扣", "现金折扣"], "45": ["资产处置损益", "营业外支出"]}, "terms": ["待处理财产损溢", "存货跌价准备", "坏账准备", "信用减值损失", "资产减值损失", "固定资产清理", "累计折旧", "固定资产减值准备", "交易性金融资产", "公允价值变动损益", "投资收益", "其他综合收益", "债权投资减值准备", "其他债权投资", "债权投资", "应收账款", "应收股利", "应收利息", "应收退货成本", "预计负债", "主营业务收入", "主营业务成本", "其他业务收入", "委托加工物资", "在途物资", "原材料", "库存商品", "周转材料", "应付职工薪酬", "生产成本", "制造费用", "管理费用", "销售费用", "财务费用", "本年利润", "利润分配", "盈余公积", "未分配利润", "以前年度损益调整", "应交增值税（进项税额）", "应交增值税（销项税额）", "进项税额转出", "商业折扣", "现金折扣", "资产处置损益", "营业外支出"]}</script>
+<script>
+(function(){
+"use strict";
+const BOOK = JSON.parse(document.getElementById('bookdata').textContent);
+const PAGES = BOOK.pages;
+const N = PAGES.length;
+const TOTAL = PAGES.filter(p=>p.kind==='page').length;
+const FLOW = PAGES.filter(p=>p.kind!=='example').map(p=>p.id);
+const byId = id => PAGES[id];
+const $ = s => document.querySelector(s);
+
+const STORE_KEY = 'zc-notes-pos-v1';
+let cur = 0;               // 当前 page id
+let demoStack = [];
+const navStack = [];       // 跳转来源栈（用于顶栏返回胶囊），最多 8 层
+
+/* ---------- 工具 ---------- */
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('on'), 1600);
+}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+/* ---------- 目录 ---------- */
+function buildToc(){
+  const box = $('#tocBody'); const frag = document.createDocumentFragment();
+  BOOK.chapters.forEach(ch=>{
+    const pages = PAGES.filter(p=>(p.kind==='page'||p.kind==='divider') && p.ch===ch);
+    if(!pages.length) return;
+    const h = document.createElement('div'); h.className='toc-ch';
+    h.innerHTML = esc(ch) + '<span class="n">' + pages.length + '</span>';
+    frag.appendChild(h);
+    pages.forEach(p=>{
+      const it = document.createElement('div');
+      it.className = 'toc-item' + (p.kind==='divider'?' toc-div':'');
+      it.dataset.id = p.id;
+      it.innerHTML = '<span class="n">'+(p.num||'')+'</span><span>'+esc(p.title)+
+        (p.sec?'<span class="s">'+esc(p.sec)+'</span>':'')+'</span>';
+      it.addEventListener('click',()=>{ jumpTo(p.id); closeDrawers(); });
+      frag.appendChild(it);
+      (p.demos||[]).forEach(did=>{
+        const ex = byId(did);
+        const e = document.createElement('div');
+        e.className='toc-item toc-ex'; e.dataset.demo = did;
+        e.innerHTML = '<span class="n">例题</span><span>'+esc(ex.title)+'</span>';
+        e.addEventListener('click',()=>{ jumpTo(p.id); openDemo(did); closeDrawers(); });
+        frag.appendChild(e);
+      });
+    });
+  });
+  box.appendChild(frag);
+}
+
+/* ---------- 关联区 ---------- */
+function relatedBlock(p){
+  const terms = BOOK.terms.filter(t=>BOOK.link[t] && BOOK.link[t].pages.indexOf(p.id)>=0 && BOOK.link[t].target!==p.id);
+  const back = BOOK.terms.filter(t=>BOOK.link[t] && BOOK.link[t].target===p.id);
+  if(!terms.length && !back.length) return '';
+  let h = '<div class="psect"><h4>关联</h4><div class="rel">';
+  const seen = new Set();
+  back.forEach(t=>{ if(seen.has(t))return; seen.add(t);
+    h += '<span class="tp">'+esc(t)+'</span>'; });
+  terms.slice(0,14).forEach(t=>{ if(seen.has(t))return; seen.add(t);
+    h += '<a data-go="'+BOOK.link[t].target+'">'+esc(t)+'</a>'; });
+  h += '</div></div>';
+  return h;
+}
+
+/* ---------- 渲染 ---------- */
+function render(id, opts){
+  opts = opts || {};
+  const p = byId(id); if(!p) return;
+  cur = id;
+  const inner = $('#pageInner');
+  const crumb = p.kind==='divider' ? '' :
+    esc(p.ch) + (p.sec? ' <i>›</i> '+esc(p.sec) : '');
+  let h = '';
+  if(p.kind==='divider'){
+    h += '<div class="divider-page"><div class="big">'+esc(p.title)+'</div>'+
+         '<div class="sub">分 部</div></div>';
+  }else{
+    h += '<div class="phead"><div class="pcrumble pcrumb">'+crumb+'</div>'+
+         '<h1 class="ptitle">'+esc(p.title)+'</h1></div>';
+    h += '<div class="pbody">'+p.html+'</div>';
+    h += relatedBlock(p);
+    if(p.demos && p.demos.length){
+      h += '<div class="psect"><h4>例题</h4><div class="rel">';
+      p.demos.forEach(d=>{
+        const ex = byId(d);
+        h += '<button class="demo-btn" data-demo="'+d+'"><b>例题</b>'+esc(ex.title.replace(/^【例题】|^【题目】/,''))+'</button>';
+      });
+      h += '</div></div>';
+    }
+  }
+  inner.innerHTML = '<div class="content">' + h + '</div>';
+  inner.parentElement.scrollTop = 0;
+
+  // 页码
+  $('#pageno').textContent = p.num ? (p.num + ' / ' + TOTAL) : '—';
+  const pos = FLOW.indexOf(id);
+  $('#bar').style.width = ((pos+1)/FLOW.length*100).toFixed(2)+'%';
+  $('#prev').disabled = pos<=0;
+  $('#next').disabled = pos>=FLOW.length-1;
+  updateTopbar(p);
+  document.title = p.title + ' · 中财笔记';
+
+  // 目录高亮
+  document.querySelectorAll('.toc-item.cur').forEach(e=>e.classList.remove('cur'));
+  const t = document.querySelector('.toc-item[data-id="'+id+'"]');
+  if(t){ t.classList.add('cur');
+    if(!opts.silent && t.scrollIntoView){ try{ t.scrollIntoView({block:'nearest'}); }catch(e){} } }
+
+  try{ localStorage.setItem(STORE_KEY, String(id)); }catch(e){}
+  fitCheck();
+}
+
+/* ---------- 页面尺寸适配（内容不满一屏则不滚） ---------- */
+function fitCheck(){
+  const sheet = $('#sheet'), inner = $('#pageInner');
+  if(!sheet || !inner) return;
+  const over = inner.scrollHeight > sheet.clientHeight + 2;
+  sheet.classList.toggle('fit', !over);
+  if(!over) sheet.scrollTop = 0;
+}
+
+/* ---------- 顶栏返回胶囊 ---------- */
+function navLabel(id){
+  const p = byId(id);
+  if(!p) return '';
+  if(p.kind === 'example') return p.title;
+  return p.sec ? (p.ch + ' › ' + p.sec) : p.ch;
+}
+function pushNav(targetId){
+  const sheet = $('#sheet');
+  const top = navStack[navStack.length-1];
+  if(top && top.id === cur) return;
+  if(targetId != null && targetId === cur) return;
+  navStack.push({ id: cur, scroll: sheet ? sheet.scrollTop : 0 });
+  if(navStack.length > 8) navStack.shift();
+}
+function goBack(){
+  const it = navStack.pop();
+  if(!it) return;
+  render(it.id);
+  const sheet = $('#sheet');
+  requestAnimationFrame(()=>{ if(sheet){ sheet.scrollTop = it.scroll || 0; fitCheck(); } });
+}
+function updateTopbar(p){
+  const chip = $('#backChip'), tt = $('#topTitle');
+  if(!chip || !tt) return;
+  const prev = navStack[navStack.length-1];
+  if(prev && prev.id !== cur){
+    chip.classList.add('on');
+    chip.style.display = 'inline-flex';
+    chip.querySelector('.bl').textContent = '返回 · ' + navLabel(prev.id);
+    tt.classList.add('hidden');
+  } else {
+    chip.classList.remove('on');
+    chip.style.display = 'none';
+    tt.classList.remove('hidden');
+    tt.textContent = p ? (p.kind === 'divider' ? p.title : (p.ch + (p.sec ? ' · ' + p.sec : ''))) : '中财笔记';
+  }
+}
+
+function jumpTo(id, opts){
+  const p = byId(id); if(!p) return;
+  if(p.kind === 'example'){
+    const tid = (p.attach != null) ? p.attach : id;
+    pushNav(tid);
+    if(p.attach != null) render(p.attach, {silent:true});
+    openDemo(id);
+    return;
+  }
+  pushNav(id);
+  render(id, opts);
+}
+function flip(d){
+  let pos = FLOW.indexOf(cur);
+  if(pos<0) return;
+  const np = pos + d;
+  if(np<0){ toast('已经是第一面啦'); return; }
+  if(np>=FLOW.length){ toast('已经是最后一面啦'); return; }
+  render(FLOW[np]);
+}
+
+/* ---------- 例题 ---------- */
+function openDemo(id){
+  const p = byId(id); if(!p) return;
+  demoStack.push(cur);
+  const box = $('#demoInner');
+  box.innerHTML = '<div class="phead"><div class="pcrumb">'+esc(p.ch)+
+    (p.sec? ' <i>›</i> '+esc(p.sec):'')+' <i>›</i> 例题</div>'+
+    '<h1 class="ptitle">'+esc(p.title)+'</h1></div><div class="pbody">'+p.html+'</div>';
+  $('#demoTitle').textContent = p.title;
+  const par = (p.attach != null) ? byId(p.attach) : null;
+  const lbl = $('#demoBackLabel');
+  if(lbl) lbl.textContent = par ? ('返回 · ' + (par.sec ? par.ch + ' › ' + par.sec : par.title)) : '返回';
+  $('#demo').classList.add('open');
+  $('#demo .ov-body').scrollTop = 0;
+}
+function closeDemo(){
+  $('#demo').classList.remove('open');
+  demoStack = [];
+}
+
+/* ---------- 搜索 ---------- */
+const IDX = PAGES.map(p=>({
+  id:p.id, title:p.title, ch:p.ch, sec:p.sec, kind:p.kind, text:p.text
+}));
+
+function snippet(text, q, pad){
+  pad = pad||26;
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if(i<0) return '';
+  let s = Math.max(0, i-pad), e = Math.min(text.length, i+q.length+pad);
+  let frag = (s>0?'…':'') + esc(text.slice(s,i)) +
+    '<mark>'+esc(text.slice(i,i+q.length))+'</mark>' + esc(text.slice(i+q.length,e)) + (e<text.length?'…':'');
+  return frag.replace(/\n/g,' ');
+}
+
+let sTimer=null;
+function doSearch(){
+  const q = $('#q').value.trim();
+  const box = $('#sres');
+  if(!q){ box.innerHTML = '<div class="empty">输入关键词试试，比如「存货跌价准备」「退回」「增值税」</div>'; return; }
+  const hits = [];
+  IDX.forEach(p=>{
+    const inT = p.title.toLowerCase().indexOf(q.toLowerCase());
+    const inText = p.text.toLowerCase().indexOf(q.toLowerCase());
+    if(inT<0 && inText<0) return;
+    let count = 0, idx=0, low=p.text.toLowerCase(), lq=q.toLowerCase();
+    while((idx = low.indexOf(lq, idx))>=0){ count++; idx += lq.length; }
+    hits.push({p, score:(inT>=0?100:0)+Math.min(count,20), count});
+  });
+  hits.sort((a,b)=>b.score-a.score || a.p.id-b.p.id);
+  if(!hits.length){ box.innerHTML = '<div class="empty">没有找到「'+esc(q)+'」<br>换个更短的词试试</div>'; return; }
+  box.innerHTML = hits.slice(0,40).map(h=>{
+    const p=h.p;
+    const crumb = esc(p.ch) + (p.sec?' › '+esc(p.sec):'') + (p.kind==='example'?' › 例题':'');
+    return '<div class="hit" data-id="'+p.id+'" data-kind="'+p.kind+'">'+
+      '<div class="ht">'+esc(p.title)+'</div>'+
+      '<div class="hc">'+crumb+(h.count?' · 命中 '+h.count+' 处':'')+'</div>'+
+      '<div class="hs">'+snippet(p.text, q)+'</div></div>';
+  }).join('');
+}
+
+/* ---------- 抽屉 ---------- */
+function openDrawer(sel){ $(sel).classList.add('open'); $('#mask').classList.add('on'); }
+function closeDrawers(){
+  $('#toc').classList.remove('open');
+  $('#searchpanel').classList.remove('open');
+  $('#mask').classList.remove('on');
+}
+
+/* ---------- 知识地图 ---------- */
+let mapState = {scale:1, tx:0, ty:0, collapsed:{}, drawn:false};
+function buildMap(){
+  const svg = $('#mapsvg');
+  svg.innerHTML = '';
+  const NS='http://www.w3.org/2000/svg';
+  const g = document.createElementNS(NS,'g'); g.id='mg';
+  svg.appendChild(g);
+
+  const W = 980;
+  let y = 40;
+  const nodes = [];
+  const chNodes = [];
+  BOOK.chapters.forEach((ch,ci)=>{
+    const pages = PAGES.filter(p=>(p.kind==='page'||p.kind==='divider') && p.ch===ch);
+    if(!pages.length) return;
+    const y0 = y;
+    pages.forEach(p=>{
+      nodes.push({type:'page', id:p.id, ch:ch, title:p.title, num:p.num, x:430, y:y, demos:(p.demos||[]).length});
+      y += 30;
+    });
+    const mid = (y0 + y - 30)/2;
+    chNodes.push({type:'ch', ch:ch, x:180, y:mid, y0:y0-10, y1:y-20, n:pages.length, ci:ci});
+    y += 26;
+  });
+  const rootY = (chNodes[0].y + chNodes[chNodes.length-1].y)/2;
+
+  const mk = (tag,attrs)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e;};
+  const parts = [];
+
+  function path(x1,y1,x2,y2){
+    const mx=(x1+x2)/2;
+    return 'M'+x1+','+y1+' C'+mx+','+y1+' '+mx+','+y2+' '+x2+','+y2;
+  }
+
+  // 根
+  g.appendChild(mk('circle',{cx:70,cy:rootY,r:7,fill:'#8b6a34'}));
+  const rt = mk('text',{x:70,y:rootY-16,'text-anchor':'middle','font-size':13,fill:'#5b5348','font-weight':700});
+  rt.textContent='中财笔记'; g.appendChild(rt);
+
+  chNodes.forEach(c=>{
+    const col = !!mapState.collapsed[c.ch];
+    const p = mk('path',{d:path(78,rootY,c.x-10,c.y),fill:'none',stroke:'rgba(139,106,52,.35)','stroke-width':1.4});
+    g.appendChild(p);
+    const dot = mk('circle',{cx:c.x,cy:c.y,r:5,fill:'#b99a5e'}); g.appendChild(dot);
+    const t = mk('text',{x:c.x+8,y:c.y+4,'font-size':12.5,fill:'#4a4235','font-weight':700,cursor:'pointer'});
+    t.textContent = c.ch + (col?'  +':'');
+    t.dataset.ch = c.ch; g.appendChild(t);
+    if(col) return;
+    PAGES.filter(x=>(x.kind==='page'||x.kind==='divider') && x.ch===c.ch).forEach(x=>{
+      g.appendChild(mk('path',{d:path(c.x+8,c.y,414,x.y),fill:'none',stroke:'rgba(150,128,86,.28)','stroke-width':1}));
+    });
+  });
+
+  nodes.forEach(n=>{
+    const t = mk('text',{x:n.x,y:n.y+4,'font-size':11.5,fill:'#5b5348',cursor:'pointer'});
+    const label = (n.num? n.num+'  ':'') + (n.title.length>20? n.title.slice(0,20)+'…' : n.title);
+    t.textContent = label;
+    t.dataset.go = n.id;
+    g.appendChild(t);
+    if(n.demos){
+      const b = mk('text',{x:n.x-12,y:n.y+4,'font-size':9.5,fill:'#7a5c9e','text-anchor':'end'});
+      b.textContent='例';
+      g.appendChild(b);
+    }
+  });
+
+  const vb = '0 0 '+W+' '+(y+30);
+  svg.setAttribute('viewBox', vb);
+  applyMap();
+  mapState.drawn = true;
+}
+function applyMap(){
+  const g = document.getElementById('mg'); if(!g) return;
+  g.setAttribute('transform','translate('+mapState.tx+','+mapState.ty+') scale('+mapState.scale+')');
+}
+
+/* ---------- 事件 ---------- */
+function init(){
+  // 目录
+  buildToc();
+  $('#btnToc').addEventListener('click',()=>{ if(window.innerWidth>=1024){ $('#app').classList.toggle('toc-hidden'); } else openDrawer('#toc'); });
+  $('#tocClose').addEventListener('click',closeDrawers);
+  $('#btnRelInfo').addEventListener('click',()=>{
+    toast('带虚线的科目可以点，会跳到讲它的那一面；每面底部还有关联与回链');
+    closeDrawers();
+  });
+  // 字号
+  const FS = [15.5, 17, 19];
+  let fsIdx = 1;
+  try{ const s = parseInt(localStorage.getItem('zc-notes-fs'),10); if(s>=0&&s<3) fsIdx=s; }catch(e){}
+  function applyFs(){
+    document.documentElement.style.setProperty('--fs', FS[fsIdx]+'px');
+    $('#fsBtn').textContent = '字号 · ' + ['小','中','大'][fsIdx];
+    try{ localStorage.setItem('zc-notes-fs', String(fsIdx)); }catch(e){}
+  }
+  $('#fsBtn').addEventListener('click',()=>{ fsIdx=(fsIdx+1)%3; applyFs(); });
+  applyFs();
+  $('#mask').addEventListener('click',closeDrawers);
+  // 搜索
+  $('#btnSearch').addEventListener('click',()=>{ openDrawer('#searchpanel'); setTimeout(()=>$('#q').focus(),260); });
+  $('#searchClose').addEventListener('click',closeDrawers);
+  $('#q').addEventListener('input',()=>{ clearTimeout(sTimer); sTimer=setTimeout(doSearch,120); });
+  $('#sres').addEventListener('click',e=>{
+    const hit = e.target.closest('.hit'); if(!hit) return;
+    const id = +hit.dataset.id;
+    closeDrawers();
+    jumpTo(id);
+    const q=$('#q').value.trim();
+    if(q){ setTimeout(()=>{ const el=$('#pageInner'); if(el) el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1700); },60); }
+  });
+  // 翻页
+  $('#prev').addEventListener('click',()=>flip(-1));
+  $('#next').addEventListener('click',()=>flip(1));
+  // 双链 / 例题按钮
+  $('#pageInner').addEventListener('click',e=>{
+    const a = e.target.closest('[data-go]');
+    if(a){ jumpTo(+a.dataset.go); return; }
+    const d = e.target.closest('[data-demo]');
+    if(d){ openDemo(+d.dataset.demo); return; }
+  });
+  $('#backChip').addEventListener('click',()=>{ if(navStack.length) goBack(); });
+  $('#demoBack').addEventListener('click',closeDemo);
+  // 地图
+  $('#btnMap').addEventListener('click',()=>{
+    closeDrawers();
+    if(!mapState.drawn) buildMap();
+    $('#map').classList.add('open');
+  });
+  $('#mapBack').addEventListener('click',()=>$('#map').classList.remove('open'));
+  $('#zin').addEventListener('click',()=>{ mapState.scale=Math.min(3,mapState.scale*1.25); applyMap(); });
+  $('#zout').addEventListener('click',()=>{ mapState.scale=Math.max(.4,mapState.scale/1.25); applyMap(); });
+  $('#zfit').addEventListener('click',()=>{ mapState.scale=1; mapState.tx=0; mapState.ty=0; applyMap(); });
+  $('#mapsvg').addEventListener('click',e=>{
+    const t = e.target.closest('[data-go]');
+    if(t){ $('#map').classList.remove('open'); jumpTo(+t.dataset.go); return; }
+    const ch = e.target.closest('[data-ch]');
+    if(ch){ const k=ch.dataset.ch; mapState.collapsed[k]=!mapState.collapsed[k]; buildMap(); }
+  });
+  // 地图拖拽
+  (function(){
+    const svg=$('#mapsvg'); let drag=null;
+    svg.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,tx:mapState.tx,ty:mapState.ty}; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener('pointermove',e=>{ if(!drag)return; mapState.tx=drag.tx+(e.clientX-drag.x); mapState.ty=drag.ty+(e.clientY-drag.y); applyMap(); });
+    svg.addEventListener('pointerup',()=>drag=null);
+    svg.addEventListener('pointercancel',()=>drag=null);
+    svg.addEventListener('wheel',e=>{ e.preventDefault(); const k=e.deltaY<0?1.12:0.89; mapState.scale=Math.min(3,Math.max(.4,mapState.scale*k)); applyMap(); },{passive:false});
+  })();
+  // 键盘
+  document.addEventListener('keydown',e=>{
+    if(e.target.tagName==='INPUT') { if(e.key==='Escape'){ closeDrawers(); } return; }
+    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){ e.preventDefault(); flip(1); }
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'){ e.preventDefault(); flip(-1); }
+    else if(e.key==='Escape'){ closeDrawers(); closeDemo(); $('#map').classList.remove('open'); }
+  });
+  // 滑动翻页 + 点击中央沉浸
+  (function(){
+    const sheet=$('#sheet'); let sx=0,sy=0,st=0,moved=false;
+    sheet.addEventListener('pointerdown',e=>{ sx=e.clientX; sy=e.clientY; st=Date.now(); moved=false; });
+    sheet.addEventListener('pointermove',e=>{ if(Math.abs(e.clientX-sx)>8||Math.abs(e.clientY-sy)>8) moved=true; });
+    sheet.addEventListener('pointerup',e=>{
+      if(moved || Date.now()-st>700) return;
+      const dx=e.clientX-sx, dy=e.clientY-sy;
+      if(Math.abs(dx)>56 && Math.abs(dx)>Math.abs(dy)*1.4){ flip(dx<0?1:-1); return; }
+      // 点击左右边缘翻页，中央切换沉浸
+      const w=window.innerWidth;
+      if(e.clientX < w*0.22){ flip(-1); }
+      else if(e.clientX > w*0.78){ flip(1); }
+
+    });
+  })();
+  // 初始化位置
+  let start = 0;
+  try{ const saved = parseInt(localStorage.getItem(STORE_KEY),10); if(!isNaN(saved)&&byId(saved)) start=saved; }catch(e){}
+  render(start, {silent:true});
+  // 地图自适应 + 页面尺寸适配
+  window.addEventListener('resize',()=>{ if(mapState.drawn) applyMap(); fitCheck(); });
+  window.addEventListener('orientationchange',()=>setTimeout(fitCheck,220));
+  window.addEventListener('load',()=>setTimeout(fitCheck,60));
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(()=>setTimeout(fitCheck,30)); }
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize',()=>{ setTimeout(fitCheck,80); });
+  }
+  // 按住拖动时不要误触发边缘翻页
+  document.addEventListener('scroll',()=>{},true);
+}
+document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+</body>
+</html>
